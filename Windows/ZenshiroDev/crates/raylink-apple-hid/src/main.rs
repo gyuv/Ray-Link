@@ -175,15 +175,23 @@ async fn cmd_session(use_wifi: bool, target_udid: Option<String>) -> Result<(), 
     let key_flag = Arc::new(AtomicBool::new(true));
 
     // Hold DisplayService stream open (gate_only=true for iOS 17-26 Hybrid Control) so CoreDevice HID stays active.
-    let stream_task = tokio::spawn(async move {
-        let _ = mirror::stream(
-            &mut l,
-            &key_flag,
-            true,
-            |_| !stop_bg.load(Ordering::Relaxed),
-            |_| {},
-        )
-        .await;
+    // Run on a dedicated current-thread runtime to avoid Tokio multi-thread Send/HRTB lifetime bounds on RsdService.
+    let stream_thread = std::thread::spawn(move || {
+        if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            rt.block_on(async move {
+                let _ = mirror::stream(
+                    &mut l,
+                    &key_flag,
+                    true,
+                    |_| !stop_bg.load(Ordering::Relaxed),
+                    |_| {},
+                )
+                .await;
+            });
+        }
     });
 
     emit_json(serde_json::json!({
@@ -293,7 +301,7 @@ async fn cmd_session(use_wifi: bool, target_udid: Option<String>) -> Result<(), 
     }
 
     stop_flag.store(true, Ordering::Relaxed);
-    stream_task.abort();
+    drop(stream_thread);
     Ok(())
 }
 
