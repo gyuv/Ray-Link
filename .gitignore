@@ -1,5 +1,8 @@
 build/
 dist/
+Windows/target/
+Windows/out/
+Windows/data/
 *.o
 *.dSYM/
 .DS_Store

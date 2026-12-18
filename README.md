@@ -4,21 +4,22 @@
 
 <h1 align="center">⚡ Ray-Link</h1>
 
-<h3 align="center">Your Phone, on Every Mac — Intel &amp; Apple Silicon.</h3>
+<h3 align="center">Your Phone, on Every Mac &amp; Windows PC — Intel Mac, Apple Silicon &amp; Windows 10/11.</h3>
 
 <p align="center">
-  <b>iPhone, iPad &amp; Android screen mirroring &amp; control for macOS</b> — re-engineered from <a href="https://github.com/zenvyzenshiro/zenlink"><b>ZenLink</b></a> as an ultra-lightweight <b>Universal Mach-O binary (<code>x86_64</code> + <code>arm64</code>)</b>.<br>
-  Zero-driver USB &amp; AirPlay Wi-Fi for iOS/iPadOS · 60–120 fps Hardware VideoToolbox · Android ADB &amp; scrcpy over USB or same Wi-Fi · Apple Vision OCR · OBS Ready.
+  <b>iPhone, iPad &amp; Android screen mirroring &amp; control for macOS &amp; Windows</b> — re-engineered from <a href="https://github.com/zenvyzenshiro/zenlink"><b>ZenLink</b></a> as an ultra-lightweight <b>Universal Mach-O binary (<code>x86_64</code> + <code>arm64</code>)</b> for Mac + native <b>Rust / Direct3D 11</b> for Windows.<br>
+  Zero-driver USB &amp; AirPlay Wi-Fi for iOS/iPadOS · 60–120 fps Hardware VideoToolbox / Media Foundation · Android ADB &amp; scrcpy over USB or same Wi-Fi · OCR · OBS Ready.
 </p>
 
 <p align="center">
-  <a href="https://github.com/gyuv/Ray-Link/releases/latest"><img src="https://img.shields.io/badge/⬇_Download-v1.0.0_Universal-FF4FA3?style=for-the-badge" alt="Download v1.0.0"></a>
+  <a href="https://github.com/gyuv/Ray-Link/releases/latest"><img src="https://img.shields.io/badge/⬇_Download-v1.1.0_Mac_%2B_Windows-FF4FA3?style=for-the-badge" alt="Download v1.1.0"></a>
   <a href="https://github.com/gyuv/Ray-Link"><img src="https://img.shields.io/badge/macOS-Intel_x86__64_%2B_Apple_Silicon_arm64-38DBFA?style=for-the-badge&logo=apple&logoColor=white" alt="Universal macOS"></a>
+  <a href="https://github.com/gyuv/Ray-Link"><img src="https://img.shields.io/badge/Windows-10_%2F_11_64--bit-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8B5CF6?style=for-the-badge" alt="License GPL-3.0"></a>
 </p>
 
 <p align="center">
-  <code>iPhone</code> · <code>iPad</code> · <code>Android</code> · <code>Intel Mac</code> · <code>Apple Silicon M1–M4</code> · <code>USB</code> · <code>Same Wi-Fi</code> · <code>AirPlay</code> · <code>CoreMediaIO</code> · <code>scrcpy v5.0.1</code> · <code>Vision OCR</code> · <code>OBS Clean</code>
+  <code>iPhone</code> · <code>iPad</code> · <code>Android</code> · <code>Intel Mac</code> · <code>Apple Silicon M1–M4</code> · <code>Windows 10/11</code> · <code>USB</code> · <code>Same Wi-Fi</code> · <code>AirPlay</code> · <code>CoreMediaIO</code> · <code>scrcpy v5.0.1</code> · <code>OCR</code> · <code>OBS Clean</code>
 </p>
 
 <p align="center">
@@ -54,21 +55,20 @@ Ray-Link takes [**ZenLink**](https://github.com/zenvyzenshiro/zenlink)'s battle-
 
 ---
 
-## 📦 Lightweight Install
+## 📦 Lightweight Install (macOS &amp; Windows)
 
-### Option 1: One-Line Terminal Install (Fastest)
+### 🍎 macOS (Intel `x86_64` + Apple Silicon `arm64`)
+**Option 1: One-Line Terminal Install (Fastest)**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/gyuv/Ray-Link/main/Scripts/install.sh | bash
 ```
-*Downloads the latest signed Universal release, verifies SHA-256, clears macOS quarantine flags, installs to `/Applications/Ray-Link.app`, and launches it.*
+*Downloads the latest signed Universal release (~2.2 MB), verifies SHA-256, clears macOS quarantine flags, installs to `/Applications/Ray-Link.app`, and launches it.*
 
-### Option 2: DMG / ZIP Download
-1. Download **`Ray-Link-v1.0.0-macOS-Universal.dmg`** (or `.zip`) from [**GitHub Releases**](https://github.com/gyuv/Ray-Link/releases/latest).
+**Option 2: DMG / ZIP Download**
+1. Download **`Ray-Link-v1.1.0-macOS-Universal.dmg`** (or `.zip`) from [**GitHub Releases**](https://github.com/gyuv/Ray-Link/releases/latest).
 2. Drag **`Ray-Link.app`** into **Applications** and open it.
-3. Works identically on **Intel (`x86_64`)** and **Apple Silicon (`arm64`)** Macs running **macOS 13 Ventura or newer**.
 
-### Option 3: Build Universal Binary from Source (No Xcode IDE Required)
-Requires only Apple Command Line Tools (`xcode-select --install`):
+**Option 3: Build Universal Binary from Source**
 ```bash
 git clone https://github.com/gyuv/Ray-Link.git
 cd Ray-Link
@@ -77,10 +77,34 @@ chmod +x Scripts/build_universal.sh
 open dist/Ray-Link.app
 ```
 
-To cleanly remove Ray-Link, settings, and Keychain entries:
+---
+
+### 🪟 Windows 10 / 11 (64-bit)
+**Option 1: One-Line PowerShell Install (Fastest)**
+```powershell
+irm https://raw.githubusercontent.com/gyuv/Ray-Link/main/Scripts/install.ps1 | iex
+```
+*Downloads the lightweight Portable/Direct Windows `.exe` (~9 MB), verifies SHA-256, adds a Start Menu shortcut, and launches Ray-Link.*
+
+**Option 2: Portable / Setup Installer**
+1. Download **`Ray-Link-v1.1.0-Windows-x64-Portable.exe`** (no installation needed) or **`Ray-Link-v1.1.0-Windows-x64-Setup.exe`** from [**GitHub Releases**](https://github.com/gyuv/Ray-Link/releases/latest).
+2. Supports **Apple Driver**, **Studio USB (libusb0)**, **AirPlay Wi-Fi**, and **Android USB / Wi-Fi**, with Media Foundation + Direct3D 11 + WASAPI sound + Windows OCR.
+
+**Option 3: Build Windows from Source**
+```powershell
+git clone https://github.com/gyuv/Ray-Link.git
+cd Ray-Link\Windows
+.\"Start ZenLink.bat"
+```
+*To build Windows release packages locally:* `powershell -ExecutionPolicy Bypass -File .\build_portable_release.ps1` (requires Rust + Inno Setup 6).
+
+---
+
+To cleanly remove Ray-Link on macOS:
 ```bash
 bash Scripts/uninstall.sh
 ```
+On Windows, uninstall from **Settings → Apps** or run `Windows\Uninstall-ZenLink.bat`.
 
 ---
 

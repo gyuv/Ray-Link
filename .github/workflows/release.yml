@@ -1,4 +1,4 @@
-name: Build & Release Ray-Link (macOS Universal)
+name: Build & Release Ray-Link (Windows + macOS Universal)
 
 on:
   push:
@@ -10,8 +10,75 @@ permissions:
   contents: write
 
 jobs:
-  build-universal:
-    runs-on: macos-14
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: make diffutils mingw-w64-ucrt-x86_64-gcc
+
+      - name: Build FFmpeg 9.0.2 and zlaac.dll
+        shell: msys2 {0}
+        working-directory: Windows
+        run: |
+          set -euo pipefail
+          VER=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)
+          curl -fsSLo ffmpeg.tar.xz https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
+          echo "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e  ffmpeg.tar.xz" | sha256sum -c -
+          mkdir -p ../../ff/src
+          tar -xJf ffmpeg.tar.xz -C ../../ff/src --strip-components=1
+          rm ffmpeg.tar.xz
+          bash ZenshiroDev/resources/windows/native/zlaac/build_ffmpeg.sh "$(realpath ../../ff/src)" "$(realpath ../../ff)/build" "$(realpath ../../ff)/prefix"
+          bash ZenshiroDev/resources/windows/native/zlaac/build_zlaac.sh "$(realpath ../../ff)/prefix" ZenshiroDev/resources/windows/native/zlaac "$VER"
+
+      - name: Build playfair.dll
+        shell: cmd
+        working-directory: Windows
+        run: call ZenshiroDev\resources\windows\native\playfair\build.bat
+
+      - name: Install Rust toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Run Windows workspace tests
+        shell: pwsh
+        working-directory: Windows
+        run: cargo test --workspace
+
+      - name: Build Windows Portable, Setup, and Manual ZIP
+        shell: pwsh
+        working-directory: Windows
+        run: |
+          $ver = "${{ github.ref_name }}".TrimStart("v")
+          if (-not $ver -or $ver -eq "main") { $ver = "1.1.0" }
+          ./build_portable_release.ps1 -Version $ver
+          Get-ChildItem out\release\* | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          } | Out-File -Encoding ascii out\release\SHA256SUMS-Windows.txt
+
+      - name: Upload Windows Release Assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Windows/out/release/Ray-Link-*-Portable.exe
+            Windows/out/release/Ray-Link-*-Setup.exe
+            Windows/out/release/Ray-Link-*-Setup-Direct.exe
+            Windows/out/release/Ray-Link-*-Manual.zip
+            Windows/out/release/SHA256SUMS-Windows.txt
+          generate_release_notes: true
+
+  build-macos:
+    runs-on: macos-15
+    continue-on-error: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,10 +106,10 @@ jobs:
       - name: Build Universal .app, .zip, and .dmg
         run: |
           VER="${GITHUB_REF_NAME#v}"
-          if [[ "$VER" == "main" || -z "$VER" ]]; then VER="1.0.0"; fi
+          if [[ "$VER" == "main" || -z "$VER" ]]; then VER="1.1.0"; fi
           RAYLINK_VERSION="$VER" ./Scripts/build_universal.sh
 
-      - name: Upload Release Artifacts
+      - name: Upload macOS Release Assets
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
