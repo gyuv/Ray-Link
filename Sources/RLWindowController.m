@@ -90,7 +90,8 @@ static NSColor *RLAccentCyan(void) {
         [self startBackgroundAirPlayAndCheckFirewall];
         [self refreshAllDevices];
 
-        _pollTimer = [NSTimer scheduledTimerWithTimeInterval:2.5
+        // Lightweight timer: 10s device refresh only when idle; zero background mDNS/HID subprocess spam
+        _pollTimer = [NSTimer scheduledTimerWithTimeInterval:10.0
                                                       target:self
                                                     selector:@selector(pollTick:)
                                                     userInfo:nil
@@ -119,13 +120,24 @@ static NSColor *RLAccentCyan(void) {
     _sidebarView.translatesAutoresizingMaskIntoConstraints = NO;
     [root addSubview:_sidebarView];
 
-    // Right Mirror Canvas
+    // Right Mirror Canvas with subtle obsidian-plum ambient backdrop
     _videoView = [[RLVideoRendererView alloc] initWithFrame:NSZeroRect];
     _videoView.touchDelegate = self;
     _videoView.translatesAutoresizingMaskIntoConstraints = NO;
+    CAGradientLayer *ambient = [CAGradientLayer layer];
+    ambient.colors = @[
+        (id)[NSColor colorWithRed:0.04 green:0.04 blue:0.08 alpha:1.0].CGColor,
+        (id)[NSColor colorWithRed:0.08 green:0.05 blue:0.13 alpha:1.0].CGColor,
+        (id)[NSColor colorWithRed:0.03 green:0.06 blue:0.11 alpha:1.0].CGColor,
+    ];
+    ambient.startPoint = CGPointMake(0, 1);
+    ambient.endPoint = CGPointMake(1, 0);
+    ambient.frame = NSMakeRect(0, 0, 2000, 1400);
+    ambient.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    [_videoView.layer insertSublayer:ambient atIndex:0];
     [root addSubview:_videoView];
 
-    _sidebarWidthConstraint = [_sidebarView.widthAnchor constraintEqualToConstant:290];
+    _sidebarWidthConstraint = [_sidebarView.widthAnchor constraintEqualToConstant:258];
     [NSLayoutConstraint activateConstraints:@[
         [_sidebarView.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
         [_sidebarView.topAnchor constraintEqualToAnchor:root.topAnchor],
@@ -145,42 +157,66 @@ static NSColor *RLAccentCyan(void) {
 - (NSButton *)styledButtonWithTitle:(NSString *)title action:(SEL)sel accent:(BOOL)accent {
     NSButton *btn = [NSButton buttonWithTitle:title target:self action:sel];
     btn.bezelStyle = NSBezelStyleRounded;
-    btn.font = [NSFont systemFontOfSize:12 weight:NSFontWeightSemibold];
+    btn.font = [NSFont systemFontOfSize:11.5 weight:NSFontWeightSemibold];
     btn.translatesAutoresizingMaskIntoConstraints = NO;
     if (accent) {
         btn.contentTintColor = [NSColor whiteColor];
         btn.wantsLayer = YES;
         btn.layer.backgroundColor = RLAccentPink().CGColor;
-        btn.layer.cornerRadius = 8;
+        btn.layer.cornerRadius = 10;
+        btn.layer.shadowColor = RLAccentPink().CGColor;
+        btn.layer.shadowOpacity = 0.35;
+        btn.layer.shadowRadius = 10;
+        btn.layer.shadowOffset = CGSizeMake(0, -2);
         btn.bordered = NO;
     }
     return btn;
 }
 
 - (void)buildSidebarContents {
-    NSTextField *brand = [NSTextField labelWithString:@"RAY-LINK"];
-    brand.font = [NSFont systemFontOfSize:20 weight:NSFontWeightHeavy];
+    // Sleek glowing prism badge + brand title
+    NSView *logoBadge = [[NSView alloc] initWithFrame:NSZeroRect];
+    logoBadge.wantsLayer = YES;
+    logoBadge.layer.cornerRadius = 9;
+    CAGradientLayer *badgeGrad = [CAGradientLayer layer];
+    badgeGrad.frame = CGRectMake(0, 0, 28, 28);
+    badgeGrad.colors = @[(id)RLAccentCyan().CGColor, (id)RLAccentPink().CGColor];
+    badgeGrad.startPoint = CGPointMake(0, 1);
+    badgeGrad.endPoint = CGPointMake(1, 0);
+    badgeGrad.cornerRadius = 9;
+    [logoBadge.layer addSublayer:badgeGrad];
+    logoBadge.translatesAutoresizingMaskIntoConstraints = NO;
+
+    NSTextField *bolt = [NSTextField labelWithString:@"⚡"];
+    bolt.font = [NSFont systemFontOfSize:14 weight:NSFontWeightBold];
+    bolt.textColor = [NSColor whiteColor];
+    bolt.alignment = NSTextAlignmentCenter;
+    bolt.frame = NSMakeRect(0, 4, 28, 20);
+    [logoBadge addSubview:bolt];
+
+    NSTextField *brand = [NSTextField labelWithString:@"Ray-Link"];
+    brand.font = [NSFont systemFontOfSize:18 weight:NSFontWeightBold];
     brand.textColor = [NSColor whiteColor];
     brand.translatesAutoresizingMaskIntoConstraints = NO;
 
     NSString *archTag =
 #if defined(__arm64__)
-        @"Apple Silicon · Universal";
+        @"Apple Silicon";
 #else
-        @"Intel x86_64 · Universal";
+        @"Intel · Universal";
 #endif
     NSTextField *subBrand = [NSTextField labelWithString:[NSString stringWithFormat:@"v%@ · %@", RAYLINK_VERSION, archTag]];
-    subBrand.font = [NSFont systemFontOfSize:11 weight:NSFontWeightMedium];
+    subBrand.font = [NSFont systemFontOfSize:10.5 weight:NSFontWeightMedium];
     subBrand.textColor = RLAccentCyan();
     subBrand.translatesAutoresizingMaskIntoConstraints = NO;
 
-    NSTextField *devHdr = [NSTextField labelWithString:@"DEVICES (USB & WI-FI)"];
+    NSTextField *devHdr = [NSTextField labelWithString:@"DEVICES"];
     devHdr.font = [NSFont systemFontOfSize:10 weight:NSFontWeightBold];
-    devHdr.textColor = [NSColor secondaryLabelColor];
+    devHdr.textColor = [NSColor tertiaryLabelColor];
     devHdr.translatesAutoresizingMaskIntoConstraints = NO;
 
     NSButton *refreshBtn = [self styledButtonWithTitle:@"↻" action:@selector(refreshAllDevices) accent:NO];
-    NSButton *wifiBtn = [self styledButtonWithTitle:@"Wi-Fi / QR" action:@selector(openWirelessWiFiSheet) accent:NO];
+    NSButton *wifiBtn = [self styledButtonWithTitle:@"Wi-Fi QR" action:@selector(openWirelessWiFiSheet) accent:NO];
 
     NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
@@ -190,89 +226,70 @@ static NSColor *RLAccentCyan(void) {
     _deviceTable = [[NSTableView alloc] initWithFrame:NSZeroRect];
     _deviceTable.backgroundColor = [NSColor clearColor];
     _deviceTable.headerView = nil;
-    _deviceTable.rowHeight = 52;
-    _deviceTable.selectionHighlightStyle = NSTableViewSelectionHighlightStyleSourceList;
+    _deviceTable.rowHeight = 56;
+    _deviceTable.intercellSpacing = NSMakeSize(0, 6);
+    _deviceTable.selectionHighlightStyle = NSTableViewSelectionHighlightStyleNone;
     _deviceTable.dataSource = self;
     _deviceTable.delegate = self;
     NSTableColumn *col = [[NSTableColumn alloc] initWithIdentifier:@"dev"];
-    col.width = 250;
+    col.width = 228;
     [_deviceTable addTableColumn:col];
     scroll.documentView = _deviceTable;
 
-    _installAdbBtn = [self styledButtonWithTitle:@"Install Google ADB (~8 MB)" action:@selector(installAdbClicked:) accent:NO];
+    _installAdbBtn = [self styledButtonWithTitle:@"Install ADB (~8 MB)" action:@selector(installAdbClicked:) accent:NO];
     _installAdbBtn.hidden = ([[RLADBClient shared] findAdbExecutable] != nil);
 
-    _fixFirewallBtn = [self styledButtonWithTitle:@"🔓 Allow Wi-Fi in macOS Firewall" action:@selector(fixFirewallClicked:) accent:NO];
+    _fixFirewallBtn = [self styledButtonWithTitle:@"🔓 Allow Wi-Fi in Firewall" action:@selector(fixFirewallClicked:) accent:NO];
     _fixFirewallBtn.hidden = YES;
 
-    _pairAppleWiFiBtn = [self styledButtonWithTitle:@"⚡ Enable iPhone Wi-Fi Control (1× USB)" action:@selector(pairAppleWiFiClicked:) accent:NO];
+    _pairAppleWiFiBtn = [self styledButtonWithTitle:@"⚡ Pair iPhone Wi-Fi (1× USB)" action:@selector(pairAppleWiFiClicked:) accent:NO];
     _pairAppleWiFiBtn.hidden = ([RLAppleHIDBridge helperExecutablePath] == nil);
 
     _startStopBtn = [self styledButtonWithTitle:@"Start Mirroring" action:@selector(toggleStartStop:) accent:YES];
-    [_startStopBtn.heightAnchor constraintEqualToConstant:36].active = YES;
+    [_startStopBtn.heightAnchor constraintEqualToConstant:38].active = YES;
 
-    // Quick Controls Grid
-    NSTextField *ctrlHdr = [NSTextField labelWithString:@"REMOTE CONTROLS"];
-    ctrlHdr.font = [NSFont systemFontOfSize:10 weight:NSFontWeightBold];
-    ctrlHdr.textColor = [NSColor secondaryLabelColor];
-    ctrlHdr.translatesAutoresizingMaskIntoConstraints = NO;
+    // Minimal 4-icon utility strip (no cluttered remote control grid)
+    _muteBtn = [self styledButtonWithTitle:@"🔊" action:@selector(toggleMute) accent:NO];
+    _muteBtn.toolTip = @"Mute / Unmute Sound (⌘M)";
+    NSButton *rotBtn = [self styledButtonWithTitle:@"⟳" action:@selector(toggleRotate) accent:NO];
+    rotBtn.toolTip = @"Rotate 90° (⌘R)";
+    NSButton *obsBtn = [self styledButtonWithTitle:@"OBS" action:@selector(toggleOBSBorderlessMode) accent:NO];
+    obsBtn.toolTip = @"Clean OBS Window (⌘B)";
+    NSButton *settingsBtn = [self styledButtonWithTitle:@"⚙" action:@selector(openSettingsSheet) accent:NO];
+    settingsBtn.toolTip = @"Settings (⌘,)";
 
-    NSStackView *row1 = [NSStackView stackViewWithViews:@[
-        [self styledButtonWithTitle:@"⌂ Home" action:@selector(btnHome:) accent:NO],
-        [self styledButtonWithTitle:@"← Back" action:@selector(btnBack:) accent:NO],
-        [self styledButtonWithTitle:@"⧉ Apps" action:@selector(openAndroidAppsSheet) accent:NO],
-    ]];
-    NSStackView *row2 = [NSStackView stackViewWithViews:@[
-        [self styledButtonWithTitle:@"⟳ Rotate" action:@selector(toggleRotate) accent:NO],
-        [self styledButtonWithTitle:@"⎙ OCR" action:@selector(triggerOCRCopy) accent:NO],
-        [self styledButtonWithTitle:@"📷 Snap" action:@selector(triggerSnapshot) accent:NO],
-    ]];
-    _muteBtn = [self styledButtonWithTitle:@"🔊 Sound" action:@selector(toggleMute) accent:NO];
-    NSStackView *row3 = [NSStackView stackViewWithViews:@[
-        _muteBtn,
-        [self styledButtonWithTitle:@"🌑 Dim" action:@selector(btnStealthDim:) accent:NO],
-        [self styledButtonWithTitle:@"🔒 Lock" action:@selector(btnLock:) accent:NO],
-    ]];
-    NSStackView *row4 = [NSStackView stackViewWithViews:@[
-        [self styledButtonWithTitle:@"🔔 Notif" action:@selector(btnNotifications:) accent:NO],
-        [self styledButtonWithTitle:@"⚙ Quick" action:@selector(btnQuickSettings:) accent:NO],
-        [self styledButtonWithTitle:@"📋 Paste" action:@selector(btnPasteClipboard:) accent:NO],
-    ]];
-    for (NSStackView *r in @[row1, row2, row3, row4]) {
-        r.distribution = NSStackViewDistributionFillEqually;
-        r.spacing = 6;
-        r.translatesAutoresizingMaskIntoConstraints = NO;
-    }
-
-    NSButton *obsBtn = [self styledButtonWithTitle:@"OBS Clean" action:@selector(toggleOBSBorderlessMode) accent:NO];
-    NSButton *settingsBtn = [self styledButtonWithTitle:@"Settings" action:@selector(openSettingsSheet) accent:NO];
-    NSStackView *bottomRow = [NSStackView stackViewWithViews:@[obsBtn, settingsBtn]];
+    NSStackView *bottomRow = [NSStackView stackViewWithViews:@[_muteBtn, rotBtn, obsBtn, settingsBtn]];
     bottomRow.distribution = NSStackViewDistributionFillEqually;
     bottomRow.spacing = 6;
     bottomRow.translatesAutoresizingMaskIntoConstraints = NO;
 
-    for (NSView *v in @[brand, subBrand, devHdr, refreshBtn, wifiBtn, scroll, _pairAppleWiFiBtn, _fixFirewallBtn, _installAdbBtn, _startStopBtn,
-                        ctrlHdr, row1, row2, row3, row4, bottomRow]) {
+    for (NSView *v in @[logoBadge, brand, subBrand, devHdr, refreshBtn, wifiBtn, scroll,
+                        _pairAppleWiFiBtn, _fixFirewallBtn, _installAdbBtn, _startStopBtn, bottomRow]) {
         [_sidebarView addSubview:v];
     }
 
     [NSLayoutConstraint activateConstraints:@[
-        [brand.topAnchor constraintEqualToAnchor:_sidebarView.topAnchor constant:38],
-        [brand.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:16],
-        [subBrand.topAnchor constraintEqualToAnchor:brand.bottomAnchor constant:2],
+        [logoBadge.topAnchor constraintEqualToAnchor:_sidebarView.topAnchor constant:38],
+        [logoBadge.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:16],
+        [logoBadge.widthAnchor constraintEqualToConstant:28],
+        [logoBadge.heightAnchor constraintEqualToConstant:28],
+
+        [brand.topAnchor constraintEqualToAnchor:logoBadge.topAnchor constant:-2],
+        [brand.leadingAnchor constraintEqualToAnchor:logoBadge.trailingAnchor constant:10],
+        [subBrand.topAnchor constraintEqualToAnchor:brand.bottomAnchor constant:1],
         [subBrand.leadingAnchor constraintEqualToAnchor:brand.leadingAnchor],
 
-        [devHdr.topAnchor constraintEqualToAnchor:subBrand.bottomAnchor constant:18],
-        [devHdr.leadingAnchor constraintEqualToAnchor:brand.leadingAnchor],
+        [devHdr.topAnchor constraintEqualToAnchor:logoBadge.bottomAnchor constant:22],
+        [devHdr.leadingAnchor constraintEqualToAnchor:logoBadge.leadingAnchor],
         [refreshBtn.centerYAnchor constraintEqualToAnchor:devHdr.centerYAnchor],
         [refreshBtn.trailingAnchor constraintEqualToAnchor:wifiBtn.leadingAnchor constant:-6],
         [wifiBtn.centerYAnchor constraintEqualToAnchor:devHdr.centerYAnchor],
         [wifiBtn.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-14],
 
-        [scroll.topAnchor constraintEqualToAnchor:devHdr.bottomAnchor constant:8],
+        [scroll.topAnchor constraintEqualToAnchor:devHdr.bottomAnchor constant:10],
         [scroll.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:12],
         [scroll.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-12],
-        [scroll.bottomAnchor constraintEqualToAnchor:_pairAppleWiFiBtn.topAnchor constant:-6],
+        [scroll.bottomAnchor constraintEqualToAnchor:_pairAppleWiFiBtn.topAnchor constant:-8],
 
         [_pairAppleWiFiBtn.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:14],
         [_pairAppleWiFiBtn.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-14],
@@ -288,42 +305,25 @@ static NSColor *RLAccentCyan(void) {
 
         [_startStopBtn.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:14],
         [_startStopBtn.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-14],
-        [_startStopBtn.bottomAnchor constraintEqualToAnchor:ctrlHdr.topAnchor constant:-16],
+        [_startStopBtn.bottomAnchor constraintEqualToAnchor:bottomRow.topAnchor constant:-14],
 
-        [ctrlHdr.leadingAnchor constraintEqualToAnchor:brand.leadingAnchor],
-        [ctrlHdr.bottomAnchor constraintEqualToAnchor:row1.topAnchor constant:-8],
-
-        [row1.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:14],
-        [row1.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-14],
-        [row1.bottomAnchor constraintEqualToAnchor:row2.topAnchor constant:-6],
-
-        [row2.leadingAnchor constraintEqualToAnchor:row1.leadingAnchor],
-        [row2.trailingAnchor constraintEqualToAnchor:row1.trailingAnchor],
-        [row2.bottomAnchor constraintEqualToAnchor:row3.topAnchor constant:-6],
-
-        [row3.leadingAnchor constraintEqualToAnchor:row1.leadingAnchor],
-        [row3.trailingAnchor constraintEqualToAnchor:row1.trailingAnchor],
-        [row3.bottomAnchor constraintEqualToAnchor:row4.topAnchor constant:-6],
-
-        [row4.leadingAnchor constraintEqualToAnchor:row1.leadingAnchor],
-        [row4.trailingAnchor constraintEqualToAnchor:row1.trailingAnchor],
-        [row4.bottomAnchor constraintEqualToAnchor:bottomRow.topAnchor constant:-14],
-
-        [bottomRow.leadingAnchor constraintEqualToAnchor:row1.leadingAnchor],
-        [bottomRow.trailingAnchor constraintEqualToAnchor:row1.trailingAnchor],
-        [bottomRow.bottomAnchor constraintEqualToAnchor:_sidebarView.bottomAnchor constant:-14],
+        [bottomRow.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:14],
+        [bottomRow.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-14],
+        [bottomRow.bottomAnchor constraintEqualToAnchor:_sidebarView.bottomAnchor constant:-16],
     ]];
 }
 
 - (void)buildCanvasOverlays {
-    // Top Stats Pill
-    _statsLabel = [NSTextField labelWithString:@"Ready · Select a device to mirror"];
+    // Top Glass Stats Pill
+    _statsLabel = [NSTextField labelWithString:@"  Ready · AirPlay Wi-Fi Listening  "];
     _statsLabel.font = [NSFont monospacedDigitSystemFontOfSize:11 weight:NSFontWeightMedium];
-    _statsLabel.textColor = [NSColor colorWithWhite:0.95 alpha:0.92];
+    _statsLabel.textColor = [NSColor colorWithWhite:0.94 alpha:0.92];
     _statsLabel.drawsBackground = YES;
-    _statsLabel.backgroundColor = [NSColor colorWithRed:0.08 green:0.08 blue:0.14 alpha:0.78];
+    _statsLabel.backgroundColor = [NSColor colorWithRed:0.08 green:0.09 blue:0.15 alpha:0.76];
     _statsLabel.wantsLayer = YES;
-    _statsLabel.layer.cornerRadius = 8;
+    _statsLabel.layer.cornerRadius = 11;
+    _statsLabel.layer.borderWidth = 1.0;
+    _statsLabel.layer.borderColor = [NSColor colorWithWhite:1.0 alpha:0.12].CGColor;
     _statsLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [_videoView addSubview:_statsLabel];
 
@@ -334,30 +334,36 @@ static NSColor *RLAccentCyan(void) {
     _toastLabel.drawsBackground = YES;
     _toastLabel.backgroundColor = [NSColor colorWithRed:0.95 green:0.25 blue:0.58 alpha:0.92];
     _toastLabel.wantsLayer = YES;
-    _toastLabel.layer.cornerRadius = 10;
+    _toastLabel.layer.cornerRadius = 11;
     _toastLabel.hidden = YES;
     _toastLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [_videoView addSubview:_toastLabel];
 
-    // Empty Welcome Overlay
-    _emptyOverlay = [[NSView alloc] initWithFrame:NSZeroRect];
-    _emptyOverlay.translatesAutoresizingMaskIntoConstraints = NO;
+    // Frosted Glass Welcome Card
+    NSVisualEffectView *card = [[NSVisualEffectView alloc] initWithFrame:NSZeroRect];
+    card.material = NSVisualEffectMaterialHUDWindow;
+    card.blendingMode = NSVisualEffectBlendingModeWithinWindow;
+    card.state = NSVisualEffectStateActive;
+    card.wantsLayer = YES;
+    card.layer.cornerRadius = 20;
+    card.layer.borderWidth = 1.0;
+    card.layer.borderColor = [NSColor colorWithWhite:1.0 alpha:0.13].CGColor;
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    _emptyOverlay = card;
     [_videoView addSubview:_emptyOverlay];
 
-    NSTextField *hero = [NSTextField labelWithString:@"Your Phone, Wirelessly or USB, on Every Mac"];
+    NSTextField *hero = [NSTextField labelWithString:@"Ray-Link Mirror Stage"];
     hero.font = [NSFont systemFontOfSize:22 weight:NSFontWeightBold];
     hero.textColor = [NSColor whiteColor];
     hero.alignment = NSTextAlignmentCenter;
     hero.translatesAutoresizingMaskIntoConstraints = NO;
 
     _statusBanner = [NSTextField wrappingLabelWithString:
-        @"• iPhone / iPad (USB): Plug in cable & tap Trust This Computer → Instant 60fps capture.\n"
-        @"• iPhone / iPad (Wi-Fi): Select Ray-Link AirPlay Receiver → Control Center → Screen Mirroring.\n"
-        @"• Android (USB): Turn on USB Debugging → Plug in cable & tap Allow.\n"
-        @"• Android (Wi-Fi): Click Wi-Fi / QR in the sidebar to pair wirelessly in 1 scan.\n\n"
-        @"Drop .apk files or any file onto this window to install or transfer!"];
+        @"• iPhone / iPad (Wi-Fi): Control Center → Screen Mirroring → Ray-Link.\n"
+        @"• iPhone / iPad (USB): Plug cable & tap Trust → Select device → Start.\n"
+        @"• Android (Wi-Fi / USB): Scan QR via Wi-Fi QR or plug USB → Start."];
     _statusBanner.font = [NSFont systemFontOfSize:13 weight:NSFontWeightRegular];
-    _statusBanner.textColor = [NSColor colorWithWhite:0.82 alpha:1.0];
+    _statusBanner.textColor = [NSColor colorWithWhite:0.84 alpha:1.0];
     _statusBanner.alignment = NSTextAlignmentLeft;
     _statusBanner.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -373,23 +379,25 @@ static NSColor *RLAccentCyan(void) {
 
         [_emptyOverlay.centerXAnchor constraintEqualToAnchor:_videoView.centerXAnchor],
         [_emptyOverlay.centerYAnchor constraintEqualToAnchor:_videoView.centerYAnchor],
-        [_emptyOverlay.widthAnchor constraintLessThanOrEqualToConstant:520],
+        [_emptyOverlay.widthAnchor constraintEqualToConstant:480],
 
-        [hero.topAnchor constraintEqualToAnchor:_emptyOverlay.topAnchor],
-        [hero.leadingAnchor constraintEqualToAnchor:_emptyOverlay.leadingAnchor],
-        [hero.trailingAnchor constraintEqualToAnchor:_emptyOverlay.trailingAnchor],
+        [hero.topAnchor constraintEqualToAnchor:_emptyOverlay.topAnchor constant:26],
+        [hero.leadingAnchor constraintEqualToAnchor:_emptyOverlay.leadingAnchor constant:26],
+        [hero.trailingAnchor constraintEqualToAnchor:_emptyOverlay.trailingAnchor constant:-26],
 
-        [_statusBanner.topAnchor constraintEqualToAnchor:hero.bottomAnchor constant:16],
-        [_statusBanner.leadingAnchor constraintEqualToAnchor:_emptyOverlay.leadingAnchor],
-        [_statusBanner.trailingAnchor constraintEqualToAnchor:_emptyOverlay.trailingAnchor],
-        [_statusBanner.bottomAnchor constraintEqualToAnchor:_emptyOverlay.bottomAnchor],
+        [_statusBanner.topAnchor constraintEqualToAnchor:hero.bottomAnchor constant:14],
+        [_statusBanner.leadingAnchor constraintEqualToAnchor:_emptyOverlay.leadingAnchor constant:26],
+        [_statusBanner.trailingAnchor constraintEqualToAnchor:_emptyOverlay.trailingAnchor constant:-26],
+        [_statusBanner.bottomAnchor constraintEqualToAnchor:_emptyOverlay.bottomAnchor constant:-26],
     ]];
 }
 
 #pragma mark - Device Discovery
 
 - (void)pollTick:(NSTimer *)timer {
-    [self refreshAllDevices];
+    if (_mirrorState != RLMirrorStateStreaming && _mirrorState != RLMirrorStateConnecting) {
+        [self refreshAllDevices];
+    }
     [self updateLiveStatsLabel];
 }
 
@@ -452,11 +460,6 @@ static NSColor *RLAccentCyan(void) {
             [found addObjectsFromArray:[adb listDevices:nil]];
         }
 
-        // 4. Probe Apple Wi-Fi / USB CoreDevice HID capability
-        [self->_appleHID probeWithCompletion:^(RLAppleHIDProbeResult *res) {
-            self->_lastAppleProbe = res;
-        }];
-
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_installAdbBtn.hidden = hasAdb;
             NSString *prevID = self->_selectedDevice.deviceId;
@@ -489,21 +492,33 @@ static NSColor *RLAccentCyan(void) {
     RLDevice *dev = _devices[(NSUInteger)row];
     NSTableCellView *cell = [tableView makeViewWithIdentifier:@"DevCell" owner:self];
     if (!cell) {
-        cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, 240, 50)];
+        cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, 224, 54)];
         cell.identifier = @"DevCell";
+        cell.wantsLayer = YES;
+        cell.layer.cornerRadius = 11;
+        cell.layer.borderWidth = 1.0;
+
         NSTextField *title = [NSTextField labelWithString:@""];
         title.tag = 100;
-        title.font = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
+        title.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightSemibold];
         title.textColor = [NSColor whiteColor];
-        title.frame = NSMakeRect(8, 26, 232, 18);
+        title.frame = NSMakeRect(12, 28, 200, 18);
         NSTextField *sub = [NSTextField labelWithString:@""];
         sub.tag = 101;
         sub.font = [NSFont systemFontOfSize:10.5 weight:NSFontWeightRegular];
         sub.textColor = [NSColor secondaryLabelColor];
-        sub.frame = NSMakeRect(8, 6, 232, 16);
+        sub.frame = NSMakeRect(12, 8, 200, 16);
         [cell addSubview:title];
         [cell addSubview:sub];
     }
+    BOOL selected = (tableView.selectedRow == row);
+    cell.layer.backgroundColor = selected
+        ? [NSColor colorWithRed:1.0 green:0.31 blue:0.64 alpha:0.16].CGColor
+        : [NSColor colorWithWhite:1.0 alpha:0.05].CGColor;
+    cell.layer.borderColor = selected
+        ? [NSColor colorWithRed:1.0 green:0.31 blue:0.64 alpha:0.55].CGColor
+        : [NSColor colorWithWhite:1.0 alpha:0.08].CGColor;
+
     NSTextField *title = [cell viewWithTag:100];
     NSTextField *sub = [cell viewWithTag:101];
     NSString *icon = (dev.platform == RLPlatformApple)
@@ -519,6 +534,10 @@ static NSColor *RLAccentCyan(void) {
     if (r >= 0 && r < (NSInteger)_devices.count) {
         _selectedDevice = _devices[(NSUInteger)r];
     }
+    [_deviceTable reloadData];
+    if (_selectedDevice && _deviceTable.selectedRow != r && r >= 0) {
+        [_deviceTable selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)r] byExtendingSelection:NO];
+    }
 }
 
 #pragma mark - Background AirPlay & Firewall Check
@@ -526,9 +545,6 @@ static NSColor *RLAccentCyan(void) {
 - (void)startBackgroundAirPlayAndCheckFirewall {
     RLAppSettings *cfg = [RLAppSettings shared];
     if (!_airPlayServer.isRunning) {
-        if (cfg.audioEnabled && !_audioEngine.isRunning) {
-            [_audioEngine startWithFormat:RLAudioStreamFormatAACELD44k error:nil];
-        }
         NSError *err = nil;
         [_airPlayServer startWithName:cfg.airPlayName port:cfg.airPlayPort allowHEVC:cfg.airPlayHEVC error:&err];
     }
@@ -698,6 +714,7 @@ static NSColor *RLAccentCyan(void) {
     } else if (state == RLMirrorStateWaitingAirPlay) {
         _emptyOverlay.hidden = NO;
         _startStopBtn.title = @"Start Mirroring";
+        [_audioEngine stop];
         [_appleHID stopSession];
         [self updateWelcomeBannerText];
     }
@@ -714,7 +731,12 @@ static NSColor *RLAccentCyan(void) {
 }
 
 - (void)airPlayServerDidReceiveAudioPacket:(NSData *)aacEldFrame {
-    [_audioEngine enqueueAudioPacket:aacEldFrame];
+    if ([RLAppSettings shared].audioEnabled && !_audioEngine.isRunning) {
+        [_audioEngine startWithFormat:RLAudioStreamFormatAACELD44k error:nil];
+    }
+    if (_audioEngine.isRunning) {
+        [_audioEngine enqueueAudioPacket:aacEldFrame];
+    }
 }
 
 - (void)airPlayServerDidFailWithError:(NSString *)message {
@@ -938,16 +960,16 @@ static NSColor *RLAccentCyan(void) {
     BOOL newMute = !_audioEngine.muted;
     _audioEngine.muted = newMute;
     _appleUSB.muted = newMute;
-    _muteBtn.title = newMute ? @"🔇 Muted" : @"🔊 Sound";
+    _muteBtn.title = newMute ? @"🔇" : @"🔊";
     [self showToast:newMute ? @"Sound muted" : @"Sound unmuted"];
 }
 
 - (void)toggleOBSBorderlessMode {
     BOOL clean = (_sidebarWidthConstraint.constant > 0);
-    _sidebarWidthConstraint.constant = clean ? 0 : 290;
+    _sidebarWidthConstraint.constant = clean ? 0 : 258;
     _sidebarView.hidden = clean;
     _statsLabel.hidden = clean || ![RLAppSettings shared].showLiveStats;
-    [self showToast:clean ? @"OBS Clean Window enabled (click View → Toggle Sidebar to restore)" : @"Sidebar restored"];
+    [self showToast:clean ? @"OBS Clean Window enabled (⌘B to restore)" : @"Sidebar restored"];
 }
 
 - (void)triggerOCRCopy {

@@ -9,7 +9,9 @@
 @implementation RLMdnsServiceInfo
 @end
 
-@interface RLADBClient ()
+@interface RLADBClient () {
+    NSMutableDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *_devicePropCache;
+}
 @property (nonatomic, assign, readwrite) BOOL didStartServer;
 @property (nonatomic, copy, nullable, readwrite) NSString *resolvedAdbExecutable;
 @end
@@ -29,6 +31,7 @@
     if ((self = [super init])) {
         const char *envPort = getenv("ANDROID_ADB_SERVER_PORT");
         _serverPort = (envPort && atoi(envPort) > 0) ? (uint16_t)atoi(envPort) : 5037;
+        _devicePropCache = [NSMutableDictionary dictionary];
     }
     return self;
 }
@@ -344,6 +347,12 @@ static BOOL RLADBWriteAll(int fd, const void *buf, size_t len) {
     NSArray<RLDevice *> *list = [RLADBClient parseDevicesLOutput:txt] ?: @[];
     for (RLDevice *dev in list) {
         if (dev.isAuthorized) {
+            NSDictionary *cached = _devicePropCache[dev.adbSerial];
+            if (cached) {
+                if ([cached[@"name"] length] > 0) dev.displayName = cached[@"name"];
+                if ([cached[@"ver"] length] > 0) dev.osVersion = cached[@"ver"];
+                continue;
+            }
             NSString *props = [self shellOnSerial:dev.adbSerial
                                           command:@"getprop ro.product.marketname; echo '|'; getprop ro.product.model; echo '|'; getprop ro.build.version.release"
                                             error:nil];
@@ -356,6 +365,10 @@ static BOOL RLADBWriteAll(int fd, const void *buf, size_t len) {
                     if (mkt.length > 0) dev.displayName = mkt;
                     else if (mdl.length > 0) dev.displayName = mdl;
                     if (ver.length > 0) dev.osVersion = [NSString stringWithFormat:@"Android %@", ver];
+                    _devicePropCache[dev.adbSerial] = @{
+                        @"name": dev.displayName ?: @"",
+                        @"ver": dev.osVersion ?: @"",
+                    };
                 }
             }
         }

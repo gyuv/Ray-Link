@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.3.0] - 2026-12-18
+### Changed & Optimized
+- **Liquid Glass Dark Redesign**: Replaced the legacy 12-button Remote Controls grid with a sleek, minimal `258pt` Liquid Glass sidebar, glowing prism badge, glassmorphic device cards, gradient primary CTA, compact 4-icon utility footer (`🔊` / `⟳` / `OBS` / `⚙`), obsidian-plum gradient canvas backdrop, and frosted welcome card.
+- **Zero-Load Idle Architecture**: Slowed background device polling to `10.0s` (paused completely during active mirroring), removed idle `raylink-apple-hid probe` subprocess spawning, started CoreAudio `RLAudioEngine` lazily only when audio packets arrive, and cached `adb` device properties (`getprop`) per serial.
+
 ## [v1.2.1] - 2026-12-18
 ### Added & Fixed
 - **Universal macOS CoreDevice Wi-Fi Control (`raylink-apple-hid`)**: Bundled `x86_64` + `arm64` `CoreDevice RemotePairing` + `UniversalHID` helper for wireless iPhone/iPad mouse & keyboard control on Intel & Apple Silicon Macs after one-time USB pairing (`iOS 17+` Developer Mode).
