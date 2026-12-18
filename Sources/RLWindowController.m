@@ -427,40 +427,43 @@ static NSColor *RLAccentCyan(void) {
 
 - (void)refreshAllDevices {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSMutableArray<RLDevice *> *found = [NSMutableArray array];
+        NSMutableArray<RLDevice *> *usbAndAdb = [NSMutableArray array];
 
-        // 1. Always include AirPlay Wi-Fi Receiver entry
-        RLDevice *ap = [[RLDevice alloc] init];
-        ap.deviceId = @"airplay-receiver";
-        ap.displayName = [NSString stringWithFormat:@"%@ (AirPlay Wi-Fi)", [RLAppSettings shared].airPlayName];
-        ap.modelName = @"iPhone / iPad";
-        ap.osVersion = @"Same Wi-Fi · Zero Cable";
-        ap.platform = RLPlatformApple;
-        ap.transport = RLTransportWiFi;
-        ap.isAuthorized = YES;
-        ap.isAirPlayReceiver = YES;
-        if (self->_firewallBlockingWiFi) {
-            ap.statusText = @"⚠️ Blocked by macOS Firewall · Click Allow Wi-Fi";
-        } else if (self->_airPlayServer.isRunning) {
-            ap.statusText = self->_localWiFiIP.length > 0
-                ? [NSString stringWithFormat:@"Listening on %@:%u", self->_localWiFiIP, self->_airPlayServer.boundPort]
-                : @"Listening on Wi-Fi (Control Center → Screen Mirroring)";
-        } else {
-            ap.statusText = @"Ready · AirPlay Receiver";
-        }
-        [found addObject:ap];
+        // Apple USB Devices (CoreMediaIO / usbmuxd)
+        [usbAndAdb addObjectsFromArray:[self->_appleUSB discoverAppleUSBDevices]];
 
-        // 2. Apple USB Devices (CoreMediaIO / usbmuxd)
-        [found addObjectsFromArray:[self->_appleUSB discoverAppleUSBDevices]];
-
-        // 3. Android USB & Wi-Fi Devices (ADB)
+        // Android USB & Wi-Fi Devices (ADB)
         RLADBClient *adb = [RLADBClient shared];
         BOOL hasAdb = ([adb findAdbExecutable] != nil);
         if (hasAdb) {
-            [found addObjectsFromArray:[adb listDevices:nil]];
+            [usbAndAdb addObjectsFromArray:[adb listDevices:nil]];
         }
 
         dispatch_async(dispatch_get_main_queue(), ^{
+            NSMutableArray<RLDevice *> *found = [NSMutableArray array];
+
+            // Always include AirPlay Wi-Fi Receiver entry (built on main queue for thread safety)
+            RLDevice *ap = [[RLDevice alloc] init];
+            ap.deviceId = @"airplay-receiver";
+            ap.displayName = [NSString stringWithFormat:@"%@ (AirPlay Wi-Fi)", [RLAppSettings shared].airPlayName];
+            ap.modelName = @"iPhone / iPad";
+            ap.osVersion = @"Same Wi-Fi · Zero Cable";
+            ap.platform = RLPlatformApple;
+            ap.transport = RLTransportWiFi;
+            ap.isAuthorized = YES;
+            ap.isAirPlayReceiver = YES;
+            if (self->_firewallBlockingWiFi) {
+                ap.statusText = @"⚠️ Blocked by macOS Firewall · Click Allow Wi-Fi";
+            } else if (self->_airPlayServer.isRunning) {
+                ap.statusText = self->_localWiFiIP.length > 0
+                    ? [NSString stringWithFormat:@"Listening on %@:%u", self->_localWiFiIP, self->_airPlayServer.boundPort]
+                    : @"Listening on Wi-Fi (Control Center → Screen Mirroring)";
+            } else {
+                ap.statusText = @"Ready · AirPlay Receiver";
+            }
+            [found addObject:ap];
+            [found addObjectsFromArray:usbAndAdb];
+
             self->_installAdbBtn.hidden = hasAdb;
             NSString *prevID = self->_selectedDevice.deviceId;
             self->_devices = found;
@@ -475,8 +478,9 @@ static NSColor *RLAccentCyan(void) {
                 }
             }
             if (found.count > 0) {
-                [self->_deviceTable selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)idxToSelect] byExtendingSelection:NO];
                 self->_selectedDevice = found[(NSUInteger)idxToSelect];
+                [self->_deviceTable selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)idxToSelect] byExtendingSelection:NO];
+                [self refreshDeviceRowStyles];
             }
         });
     });
@@ -511,13 +515,7 @@ static NSColor *RLAccentCyan(void) {
         [cell addSubview:title];
         [cell addSubview:sub];
     }
-    BOOL selected = (tableView.selectedRow == row);
-    cell.layer.backgroundColor = selected
-        ? [NSColor colorWithRed:1.0 green:0.31 blue:0.64 alpha:0.16].CGColor
-        : [NSColor colorWithWhite:1.0 alpha:0.05].CGColor;
-    cell.layer.borderColor = selected
-        ? [NSColor colorWithRed:1.0 green:0.31 blue:0.64 alpha:0.55].CGColor
-        : [NSColor colorWithWhite:1.0 alpha:0.08].CGColor;
+    [self applyCellSelectionStyle:cell selected:(tableView.selectedRow == row)];
 
     NSTextField *title = [cell viewWithTag:100];
     NSTextField *sub = [cell viewWithTag:101];
@@ -529,15 +527,31 @@ static NSColor *RLAccentCyan(void) {
     return cell;
 }
 
+- (void)applyCellSelectionStyle:(NSTableCellView *)cell selected:(BOOL)selected {
+    cell.layer.backgroundColor = selected
+        ? [NSColor colorWithRed:1.0 green:0.31 blue:0.64 alpha:0.16].CGColor
+        : [NSColor colorWithWhite:1.0 alpha:0.05].CGColor;
+    cell.layer.borderColor = selected
+        ? [NSColor colorWithRed:1.0 green:0.31 blue:0.64 alpha:0.55].CGColor
+        : [NSColor colorWithWhite:1.0 alpha:0.08].CGColor;
+}
+
+- (void)refreshDeviceRowStyles {
+    NSInteger sel = _deviceTable.selectedRow;
+    for (NSInteger i = 0; i < (NSInteger)_devices.count; i++) {
+        NSTableCellView *cell = [_deviceTable viewAtColumn:0 row:i makeIfNecessary:NO];
+        if (cell) {
+            [self applyCellSelectionStyle:cell selected:(i == sel)];
+        }
+    }
+}
+
 - (void)tableViewSelectionDidChange:(NSNotification *)notification {
     NSInteger r = _deviceTable.selectedRow;
     if (r >= 0 && r < (NSInteger)_devices.count) {
         _selectedDevice = _devices[(NSUInteger)r];
     }
-    [_deviceTable reloadData];
-    if (_selectedDevice && _deviceTable.selectedRow != r && r >= 0) {
-        [_deviceTable selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)r] byExtendingSelection:NO];
-    }
+    [self refreshDeviceRowStyles];
 }
 
 #pragma mark - Background AirPlay & Firewall Check

@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.3.1] - 2026-12-19
+### Fixed
+- Fixed launch crash (`EXC_BAD_ACCESS` stack overflow in `NSTableViewSelectionDidChangeNotification`) caused by calling `reloadData` + `selectRowIndexes:` inside `tableViewSelectionDidChange:`. Device row highlight styles now update directly via `refreshDeviceRowStyles` without re-triggering selection notifications.
+- Moved AirPlay device entry construction onto the main queue inside `refreshAllDevices` to avoid cross-thread reads of `_firewallBlockingWiFi` and `_localWiFiIP`.
+
 ## [v1.3.0] - 2026-12-18
 ### Changed & Optimized
 - **Liquid Glass Dark Redesign**: Replaced the legacy 12-button Remote Controls grid with a sleek, minimal `258pt` Liquid Glass sidebar, glowing prism badge, glassmorphic device cards, gradient primary CTA, compact 4-icon utility footer (`🔊` / `⟳` / `OBS` / `⚙`), obsidian-plum gradient canvas backdrop, and frosted welcome card.
