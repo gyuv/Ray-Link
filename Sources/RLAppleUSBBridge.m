@@ -77,21 +77,26 @@
     NSString *model = dev.modelID ?: @"";
     NSString *mfr = dev.manufacturer ?: @"";
     NSString *name = dev.localizedName ?: @"";
-    // CoreMediaIO exposes iOS/iPadOS devices with manufacturer "Apple Inc." and iOS Screen Capture model
+
+    // Exclude wireless Continuity Camera webcams ("iPhone Camera", "Continuity Camera")
+    if (@available(macOS 14.0, *)) {
+        if ([dev.deviceType isEqualToString:AVCaptureDeviceTypeContinuityCamera]) {
+            return NO;
+        }
+    }
+    if ([model localizedCaseInsensitiveContainsString:@"Continuity"] ||
+        [name localizedCaseInsensitiveContainsString:@"Desk View"] ||
+        [name localizedCaseInsensitiveContainsString:@"FaceTime"] ||
+        [model localizedCaseInsensitiveContainsString:@"UVC"]) {
+        return NO;
+    }
+
+    // CoreMediaIO USB iOS Screen Capture devices expose AVMediaTypeMuxed and modelID "iOS Device"
     BOOL isApple = ([mfr localizedCaseInsensitiveContainsString:@"Apple"] ||
                     [model localizedCaseInsensitiveContainsString:@"iOS"] ||
                     [model localizedCaseInsensitiveContainsString:@"iPad"] ||
                     [model localizedCaseInsensitiveContainsString:@"iPhone"]);
-    BOOL isBuiltInMacCam = ([name localizedCaseInsensitiveContainsString:@"FaceTime"] ||
-                            [name localizedCaseInsensitiveContainsString:@"Built-in"] ||
-                            [model localizedCaseInsensitiveContainsString:@"UVC"] ||
-                            [model localizedCaseInsensitiveContainsString:@"Desk View"]);
-    return isApple && !isBuiltInMacCam && (
-        [dev hasMediaType:AVMediaTypeMuxed] ||
-        ([dev hasMediaType:AVMediaTypeVideo] && ([model localizedCaseInsensitiveContainsString:@"iOS"] ||
-                                                  [name localizedCaseInsensitiveContainsString:@"iPhone"] ||
-                                                  [name localizedCaseInsensitiveContainsString:@"iPad"]))
-    );
+    return isApple && [dev hasMediaType:AVMediaTypeMuxed];
 }
 
 /// Optional quick usbmuxd DeviceList query via /var/run/usbmuxd for friendly iOS metadata
@@ -143,32 +148,32 @@
 - (NSArray<RLDevice *> *)discoverAppleUSBDevices {
     [self enableScreenCaptureDevices];
     NSMutableArray<RLDevice *> *out = [NSMutableArray array];
+    NSMutableSet<NSString *> *seenIDs = [NSMutableSet set];
 
-    NSMutableArray<AVCaptureDeviceType> *types = [NSMutableArray array];
-    if (@available(macOS 14.0, *)) {
-        [types addObject:AVCaptureDeviceTypeExternal];
-    } else {
-        [types addObject:AVCaptureDeviceTypeExternalUnknown];
-    }
-    AVCaptureDeviceDiscoverySession *sess = [AVCaptureDeviceDiscoverySession
-        discoverySessionWithDeviceTypes:types mediaType:nil position:AVCaptureDevicePositionUnspecified];
-
-    for (AVCaptureDevice *dev in sess.devices) {
+    // CoreMediaIO iOS Screen Capture devices (AVMediaTypeMuxed) appear via +[AVCaptureDevice devices]
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    NSArray<AVCaptureDevice *> *legacyDevices = [AVCaptureDevice devices];
+#pragma clang diagnostic pop
+    for (AVCaptureDevice *dev in legacyDevices) {
         if (![RLAppleUSBBridge isLikelyAppleMobileCaptureDevice:dev]) continue;
+        if ([seenIDs containsObject:dev.uniqueID]) continue;
+        [seenIDs addObject:dev.uniqueID];
+
         RLDevice *d = [[RLDevice alloc] init];
         d.deviceId = [NSString stringWithFormat:@"apple-usb:%@", dev.uniqueID];
         d.avDeviceUniqueID = dev.uniqueID;
         d.displayName = dev.localizedName.length > 0 ? dev.localizedName : @"iPhone / iPad";
         d.modelName = dev.modelID ?: @"Apple Mobile Device";
-        d.osVersion = @"iOS / iPadOS (USB)";
+        d.osVersion = @"iOS / iPadOS (USB Cable)";
         d.platform = RLPlatformApple;
         d.transport = RLTransportUSB;
         d.isAuthorized = YES;
-        d.statusText = @"Ready · CoreMediaIO USB (60 fps)";
+        d.statusText = @"Ready · USB Screen Capture (60 fps)";
         [out addObject:d];
     }
 
-    // If usbmuxd sees a USB iPhone/iPad that hasn't trusted the Mac yet (no CoreMediaIO device yet), surface it clearly
+    // Check usbmuxd for USB-plugged iPhones/iPads awaiting "Trust This Computer" or unlock
     if (out.count == 0) {
         NSArray<NSDictionary *> *mux = [RLAppleUSBBridge queryUsbmuxdDeviceList];
         for (NSDictionary *entry in mux) {
@@ -177,13 +182,13 @@
             NSString *serial = props[@"SerialNumber"] ?: @"";
             RLDevice *d = [[RLDevice alloc] init];
             d.deviceId = [NSString stringWithFormat:@"apple-mux:%@", serial];
-            d.displayName = @"iPhone / iPad (Tap Trust)";
+            d.displayName = @"iPhone / iPad (USB Cable)";
             d.modelName = @"USB Connected";
-            d.osVersion = @"Tap 'Trust This Computer' on device";
+            d.osVersion = @"Unlock & tap 'Trust This Computer'";
             d.platform = RLPlatformApple;
             d.transport = RLTransportUSB;
             d.isAuthorized = NO;
-            d.statusText = @"Waiting for Trust on iPhone/iPad";
+            d.statusText = @"Tap 'Trust' on iPhone & unlock screen";
             [out addObject:d];
         }
     }

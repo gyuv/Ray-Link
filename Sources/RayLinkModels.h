@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-#define RAYLINK_VERSION @"1.1.0"
+#define RAYLINK_VERSION @"1.1.1"
 #define RAYLINK_BUNDLE_ID @"com.gyuv.raylink"
 
 typedef NS_ENUM(NSInteger, RLPlatform) {

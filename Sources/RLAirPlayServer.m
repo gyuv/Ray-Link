@@ -10,6 +10,9 @@
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <ifaddrs.h>
+#include <fcntl.h>
+#include <poll.h>
+#import <AppKit/AppKit.h>
 
 // Deterministic seed override used ONLY by unit tests under lock
 static const uint8_t *gTestSeedOverride = NULL;
@@ -241,6 +244,96 @@ static NSString *const kFairPlayReplies[4] = {
 
 - (BOOL)isRunning {
     return _running;
+}
+
+#pragma mark - LAN Reachability & macOS Firewall Helpers
+
++ (nullable NSString *)primaryWiFiIPv4Address {
+    struct ifaddrs *addrs = NULL;
+    if (getifaddrs(&addrs) != 0 || !addrs) return nil;
+    NSString *fallback = nil;
+    NSString *preferred = nil;
+    for (struct ifaddrs *p = addrs; p != NULL; p = p->ifa_next) {
+        if (!p->ifa_addr || p->ifa_addr->sa_family != AF_INET) continue;
+        NSString *ifName = [NSString stringWithUTF8String:p->ifa_name];
+        if ([ifName isEqualToString:@"lo0"]) continue;
+        char buf[INET_ADDRSTRLEN] = {0};
+        struct sockaddr_in *sin = (struct sockaddr_in *)p->ifa_addr;
+        inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf));
+        NSString *ip = [NSString stringWithUTF8String:buf];
+        if ([ip hasPrefix:@"169.254."] || [ip hasPrefix:@"127."]) continue;
+        if ([ifName isEqualToString:@"en0"]) {
+            preferred = ip;
+            break;
+        }
+        if (!fallback) fallback = ip;
+    }
+    freeifaddrs(addrs);
+    return preferred ?: fallback;
+}
+
++ (BOOL)isLANReachableOnIP:(NSString *)ip port:(uint16_t)port {
+    if (ip.length == 0 || port == 0) return NO;
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return NO;
+    int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    inet_pton(AF_INET, ip.UTF8String, &addr.sin_addr);
+
+    int rc = connect(fd, (struct sockaddr *)&addr, sizeof(addr));
+    BOOL reachable = NO;
+    if (rc == 0) {
+        reachable = YES;
+    } else if (errno == EINPROGRESS) {
+        struct pollfd pfd = { .fd = fd, .events = POLLOUT };
+        if (poll(&pfd, 1, 350) > 0 && (pfd.revents & POLLOUT)) {
+            int soErr = 0;
+            socklen_t slen = sizeof(soErr);
+            getsockopt(fd, SOL_SOCKET, SO_ERROR, &soErr, &slen);
+            reachable = (soErr == 0);
+        }
+    }
+    close(fd);
+    return reachable;
+}
+
++ (BOOL)isMacOSFirewallEnabled {
+    NSTask *t = [[NSTask alloc] init];
+    t.executableURL = [NSURL fileURLWithPath:@"/usr/libexec/ApplicationFirewall/socketfilterfw"];
+    t.arguments = @[@"--getglobalstate"];
+    NSPipe *pipe = [NSPipe pipe];
+    t.standardOutput = pipe;
+    t.standardError = pipe;
+    if (![t launchAndReturnError:nil]) return NO;
+    [t waitUntilExit];
+    NSData *d = [pipe.fileHandleForReading readDataToEndOfFile];
+    NSString *out = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] ?: @"";
+    return [out localizedCaseInsensitiveContainsString:@"enabled"];
+}
+
++ (BOOL)authorizeAppInMacOSFirewallWithError:(NSString * _Nullable * _Nullable)errorMsg {
+    NSString *appPath = [[NSBundle mainBundle] bundlePath];
+    if (appPath.length == 0 || ![appPath hasSuffix:@".app"]) {
+        if (errorMsg) *errorMsg = @"Run from Ray-Link.app to register in macOS Firewall.";
+        return NO;
+    }
+    NSString *escaped = [appPath stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+    NSString *cmd = [NSString stringWithFormat:
+        @"/usr/libexec/ApplicationFirewall/socketfilterfw --add \\\"%@\\\" --unblockapp \\\"%@\\\"",
+        escaped, escaped];
+    NSString *scriptSrc = [NSString stringWithFormat:@"do shell script \"%@\" with administrator privileges", cmd];
+    NSAppleScript *script = [[NSAppleScript alloc] initWithSource:scriptSrc];
+    NSDictionary *errInfo = nil;
+    NSAppleEventDescriptor *res = [script executeAndReturnError:&errInfo];
+    if (!res) {
+        if (errorMsg) *errorMsg = errInfo[NSAppleScriptErrorMessage] ?: @"Administrator permission cancelled.";
+        return NO;
+    }
+    return YES;
 }
 
 #pragma mark - Crypto & Frame Static Helpers

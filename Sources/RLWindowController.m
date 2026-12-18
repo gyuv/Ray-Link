@@ -19,8 +19,11 @@ static NSColor *RLAccentCyan(void) {
     NSButton *_startStopBtn;
     NSButton *_muteBtn;
     NSButton *_installAdbBtn;
+    NSButton *_fixFirewallBtn;
     NSVisualEffectView *_sidebarView;
     NSLayoutConstraint *_sidebarWidthConstraint;
+    BOOL _firewallBlockingWiFi;
+    NSString *_localWiFiIP;
 
     NSMutableArray<RLDevice *> *_devices;
     RLDevice *_selectedDevice;
@@ -79,6 +82,7 @@ static NSColor *RLAccentCyan(void) {
         _activeDeviceName = @"No device";
 
         [self buildUI];
+        [self startBackgroundAirPlayAndCheckFirewall];
         [self refreshAllDevices];
 
         _pollTimer = [NSTimer scheduledTimerWithTimeInterval:2.5
@@ -193,6 +197,9 @@ static NSColor *RLAccentCyan(void) {
     _installAdbBtn = [self styledButtonWithTitle:@"Install Google ADB (~8 MB)" action:@selector(installAdbClicked:) accent:NO];
     _installAdbBtn.hidden = ([[RLADBClient shared] findAdbExecutable] != nil);
 
+    _fixFirewallBtn = [self styledButtonWithTitle:@"🔓 Allow Wi-Fi in macOS Firewall" action:@selector(fixFirewallClicked:) accent:NO];
+    _fixFirewallBtn.hidden = YES;
+
     _startStopBtn = [self styledButtonWithTitle:@"Start Mirroring" action:@selector(toggleStartStop:) accent:YES];
     [_startStopBtn.heightAnchor constraintEqualToConstant:36].active = YES;
 
@@ -236,7 +243,7 @@ static NSColor *RLAccentCyan(void) {
     bottomRow.spacing = 6;
     bottomRow.translatesAutoresizingMaskIntoConstraints = NO;
 
-    for (NSView *v in @[brand, subBrand, devHdr, refreshBtn, wifiBtn, scroll, _installAdbBtn, _startStopBtn,
+    for (NSView *v in @[brand, subBrand, devHdr, refreshBtn, wifiBtn, scroll, _fixFirewallBtn, _installAdbBtn, _startStopBtn,
                         ctrlHdr, row1, row2, row3, row4, bottomRow]) {
         [_sidebarView addSubview:v];
     }
@@ -257,7 +264,11 @@ static NSColor *RLAccentCyan(void) {
         [scroll.topAnchor constraintEqualToAnchor:devHdr.bottomAnchor constant:8],
         [scroll.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:12],
         [scroll.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-12],
-        [scroll.bottomAnchor constraintEqualToAnchor:_installAdbBtn.topAnchor constant:-8],
+        [scroll.bottomAnchor constraintEqualToAnchor:_fixFirewallBtn.topAnchor constant:-6],
+
+        [_fixFirewallBtn.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:14],
+        [_fixFirewallBtn.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-14],
+        [_fixFirewallBtn.bottomAnchor constraintEqualToAnchor:_installAdbBtn.topAnchor constant:-6],
 
         [_installAdbBtn.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:14],
         [_installAdbBtn.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-14],
@@ -408,7 +419,15 @@ static NSColor *RLAccentCyan(void) {
         ap.transport = RLTransportWiFi;
         ap.isAuthorized = YES;
         ap.isAirPlayReceiver = YES;
-        ap.statusText = self->_airPlayServer.isRunning ? @"Listening on Wi-Fi" : @"Ready · AirPlay Receiver";
+        if (self->_firewallBlockingWiFi) {
+            ap.statusText = @"⚠️ Blocked by macOS Firewall · Click Allow Wi-Fi";
+        } else if (self->_airPlayServer.isRunning) {
+            ap.statusText = self->_localWiFiIP.length > 0
+                ? [NSString stringWithFormat:@"Listening on %@:%u", self->_localWiFiIP, self->_airPlayServer.boundPort]
+                : @"Listening on Wi-Fi (Control Center → Screen Mirroring)";
+        } else {
+            ap.statusText = @"Ready · AirPlay Receiver";
+        }
         [found addObject:ap];
 
         // 2. Apple USB Devices (CoreMediaIO / usbmuxd)
@@ -485,10 +504,67 @@ static NSColor *RLAccentCyan(void) {
     }
 }
 
+#pragma mark - Background AirPlay & Firewall Check
+
+- (void)startBackgroundAirPlayAndCheckFirewall {
+    RLAppSettings *cfg = [RLAppSettings shared];
+    if (!_airPlayServer.isRunning) {
+        if (cfg.audioEnabled && !_audioEngine.isRunning) {
+            [_audioEngine startWithFormat:RLAudioStreamFormatAACELD44k error:nil];
+        }
+        NSError *err = nil;
+        [_airPlayServer startWithName:cfg.airPlayName port:cfg.airPlayPort allowHEVC:cfg.airPlayHEVC error:&err];
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *ip = [RLAirPlayServer primaryWiFiIPv4Address];
+        uint16_t port = self->_airPlayServer.boundPort ?: cfg.airPlayPort;
+        BOOL reachable = ip ? [RLAirPlayServer isLANReachableOnIP:ip port:port] : YES;
+        BOOL fwOn = [RLAirPlayServer isMacOSFirewallEnabled];
+        BOOL blocked = (ip != nil && !reachable && fwOn);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_localWiFiIP = ip;
+            self->_firewallBlockingWiFi = blocked;
+            self->_fixFirewallBtn.hidden = !blocked;
+            [self updateWelcomeBannerText];
+            [self refreshAllDevices];
+        });
+    });
+}
+
+- (void)updateWelcomeBannerText {
+    if (_mirrorState == RLMirrorStateStreaming) return;
+    RLAppSettings *cfg = [RLAppSettings shared];
+    NSString *ipHint = _localWiFiIP.length > 0
+        ? [NSString stringWithFormat:@"%@:%u", _localWiFiIP, _airPlayServer.boundPort ?: cfg.airPlayPort]
+        : @"same Wi-Fi";
+    NSString *fwNote = _firewallBlockingWiFi
+        ? @"\n⚠️ macOS Firewall is blocking incoming AirPlay connections! Click \"Allow Wi-Fi in macOS Firewall\" in the sidebar.\n"
+        : @"";
+    _statusBanner.stringValue = [NSString stringWithFormat:
+        @"📡 iPhone / iPad (Wi-Fi AirPlay — Active on %@):\n"
+        @"   Open Control Center → Screen Mirroring → tap \"%@\" on your iPhone/iPad.%@\n"
+        @"🍎 iPhone / iPad (USB Cable):\n"
+        @"   Plug in cable → unlock iPhone & tap Trust This Computer → select device in sidebar & press Start.\n\n"
+        @"🤖 Android (USB & Wi-Fi):\n"
+        @"   Enable USB Debugging (or click Wi-Fi / QR in sidebar) → select phone & press Start.",
+        ipHint, cfg.airPlayName, fwNote];
+}
+
+- (void)fixFirewallClicked:(id)sender {
+    NSString *errMsg = nil;
+    if ([RLAirPlayServer authorizeAppInMacOSFirewallWithError:&errMsg]) {
+        [self showToast:@"Ray-Link allowed in macOS Firewall! Refreshing AirPlay..."];
+        [_airPlayServer stop];
+        [self startBackgroundAirPlayAndCheckFirewall];
+    } else {
+        [self showToast:errMsg ?: @"Could not update macOS Firewall"];
+    }
+}
+
 #pragma mark - Start / Stop Mirroring
 
 - (void)toggleStartStop:(id)sender {
-    if (_mirrorState != RLMirrorStateIdle) {
+    if (_mirrorState == RLMirrorStateStreaming || _mirrorState == RLMirrorStateConnecting) {
         [self shutdownAllSessions];
         return;
     }
@@ -503,7 +579,9 @@ static NSColor *RLAccentCyan(void) {
 
     RLAppSettings *cfg = [RLAppSettings shared];
     [_videoView resetStream];
-    _emptyOverlay.hidden = YES;
+    if (!_selectedDevice.isAirPlayReceiver) {
+        _emptyOverlay.hidden = YES;
+    }
 
     if (_selectedDevice.isAirPlayReceiver) {
         _activeDeviceName = cfg.airPlayName;
@@ -512,16 +590,14 @@ static NSColor *RLAccentCyan(void) {
         if (cfg.audioEnabled) {
             [_audioEngine startWithFormat:RLAudioStreamFormatAACELD44k error:nil];
         }
-        NSError *err = nil;
-        if (![_airPlayServer startWithName:cfg.airPlayName port:cfg.airPlayPort allowHEVC:cfg.airPlayHEVC error:&err]) {
-            [self showToast:err.localizedDescription ?: @"AirPlay failed"];
-            [self shutdownAllSessions];
-            return;
+        [self startBackgroundAirPlayAndCheckFirewall];
+        if (_firewallBlockingWiFi) {
+            [self showToast:@"macOS Firewall is blocking Wi-Fi! Click 'Allow Wi-Fi in macOS Firewall'"];
+        } else {
+            [self showToast:[NSString stringWithFormat:@"AirPlay '%@' active — open Control Center → Screen Mirroring on iOS", cfg.airPlayName]];
         }
-        _mirrorState = RLMirrorStateWaitingAirPlay;
-        _startStopBtn.title = @"Stop AirPlay";
-        [self showToast:[NSString stringWithFormat:@"AirPlay '%@' ready — open Screen Mirroring on iOS", cfg.airPlayName]];
     } else if (_selectedDevice.platform == RLPlatformApple && _selectedDevice.avDeviceUniqueID) {
+        [_airPlayServer stop];
         _activeDeviceName = _selectedDevice.displayName;
         _activeModeLabel = @"Apple USB";
         _activeCodecLabel = @"CoreMediaIO";
@@ -535,6 +611,7 @@ static NSColor *RLAccentCyan(void) {
         _mirrorState = RLMirrorStateConnecting;
         _startStopBtn.title = @"Stop Mirroring";
     } else if (_selectedDevice.platform == RLPlatformAndroid && _selectedDevice.adbSerial) {
+        [_airPlayServer stop];
         _activeDeviceName = _selectedDevice.displayName;
         _activeModeLabel = (_selectedDevice.transport == RLTransportWiFi) ? @"Android Wi-Fi" : @"Android USB";
         _activeCodecLabel = cfg.preferHEVC ? @"H.265" : @"H.264";
@@ -557,6 +634,7 @@ static NSColor *RLAccentCyan(void) {
     _mirrorState = RLMirrorStateIdle;
     _emptyOverlay.hidden = NO;
     _startStopBtn.title = @"Start Mirroring";
+    [self startBackgroundAirPlayAndCheckFirewall];
     [self updateLiveStatsLabel];
 }
 
@@ -567,14 +645,11 @@ static NSColor *RLAccentCyan(void) {
     if (deviceName.length > 0) _activeDeviceName = deviceName;
     if (state == RLMirrorStateStreaming) {
         _emptyOverlay.hidden = YES;
+        _startStopBtn.title = @"Stop Mirroring";
     } else if (state == RLMirrorStateWaitingAirPlay) {
         _emptyOverlay.hidden = NO;
-        _statusBanner.stringValue = [NSString stringWithFormat:
-            @"Waiting for iPhone / iPad on Wi-Fi...\n\n"
-            @"On your iPhone or iPad:\n"
-            @"1. Connect to the same Wi-Fi network as this Mac.\n"
-            @"2. Open Control Center → Screen Mirroring.\n"
-            @"3. Tap \"%@\".", [RLAppSettings shared].airPlayName];
+        _startStopBtn.title = @"Start Mirroring";
+        [self updateWelcomeBannerText];
     }
     [self updateLiveStatsLabel];
 }

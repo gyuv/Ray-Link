@@ -20,6 +20,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)startWithName:(NSString *)name port:(uint16_t)port allowHEVC:(BOOL)allowHEVC error:(NSError **)error;
 - (void)stop;
 
+// Exposed for LAN reachability & macOS Firewall check
++ (nullable NSString *)primaryWiFiIPv4Address;
++ (BOOL)isLANReachableOnIP:(NSString *)ip port:(uint16_t)port;
++ (BOOL)isMacOSFirewallEnabled;
++ (BOOL)authorizeAppInMacOSFirewallWithError:(NSString * _Nullable * _Nullable)errorMsg;
+
 // Exposed for deterministic protocol verification tests
 + (NSData *)sessionKeyFromFairPlay:(NSData *)fpKey ecdhSecret:(nullable NSData *)ecdhSecret;
 + (void)streamKey:(NSData * _Nonnull * _Nonnull)outKey iv:(NSData * _Nonnull * _Nonnull)outIV fromAESKey:(NSData *)aesKey streamConnectionID:(uint64_t)streamID;
