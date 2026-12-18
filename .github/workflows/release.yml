@@ -83,6 +83,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Build Universal raylink-apple-hid (CoreDevice Wi-Fi Mouse & Keyboard)
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo build --release --manifest-path Windows/Cargo.toml -p raylink-apple-hid --target x86_64-apple-darwin
+          cargo build --release --manifest-path Windows/Cargo.toml -p raylink-apple-hid --target aarch64-apple-darwin
+          mkdir -p Resources/bin
+          lipo -create \
+            Windows/target/x86_64-apple-darwin/release/raylink-apple-hid \
+            Windows/target/aarch64-apple-darwin/release/raylink-apple-hid \
+            -output Resources/bin/raylink-apple-hid
+          chmod +x Resources/bin/raylink-apple-hid
+          file Resources/bin/raylink-apple-hid
+
       - name: Run protocol & engine unit tests
         run: |
           chmod +x Scripts/build_universal.sh

@@ -31,7 +31,14 @@ pub struct Record {
 }
 
 pub fn record_dir() -> Option<PathBuf> {
-    std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(".pymobiledevice3"))
+    #[cfg(windows)]
+    {
+        std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(".pymobiledevice3"))
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".pymobiledevice3"))
+    }
 }
 
 /// Every readable `remote_<udid>.plist` in `dir`.

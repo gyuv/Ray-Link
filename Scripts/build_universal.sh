@@ -27,6 +27,7 @@ OBJC_SOURCES=(
   "$ROOT_DIR/Sources/RLVideoRenderer.m"
   "$ROOT_DIR/Sources/RLAirPlayServer.m"
   "$ROOT_DIR/Sources/RLAppleUSBBridge.m"
+  "$ROOT_DIR/Sources/RLAppleHIDBridge.m"
   "$ROOT_DIR/Sources/RLADBClient.m"
   "$ROOT_DIR/Sources/RLScrcpySession.m"
   "$ROOT_DIR/Sources/RLWindowController.m"
@@ -85,6 +86,10 @@ cp "$ROOT_DIR/Resources/scrcpy-server-v5.0.1" "$APP_BUNDLE/Contents/Resources/sc
 cp "$ROOT_DIR/Resources/scrcpy-LICENSE" "$APP_BUNDLE/Contents/Resources/scrcpy-LICENSE"
 if [[ -f "$ROOT_DIR/Resources/AppIcon.icns" ]]; then
   cp "$ROOT_DIR/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+fi
+if [[ -f "$ROOT_DIR/Resources/bin/raylink-apple-hid" ]]; then
+  cp "$ROOT_DIR/Resources/bin/raylink-apple-hid" "$APP_BUNDLE/Contents/MacOS/raylink-apple-hid"
+  chmod +x "$APP_BUNDLE/Contents/MacOS/raylink-apple-hid"
 fi
 
 echo "==> Ad-hoc signing $APP_NAME..."

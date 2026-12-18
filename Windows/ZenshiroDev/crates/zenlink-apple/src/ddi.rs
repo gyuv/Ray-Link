@@ -68,7 +68,8 @@ pub fn search_dirs(kind: Kind) -> Vec<PathBuf> {
     if let Some(dir) = cache_dir(kind) {
         dirs.push(dir);
     }
-    if let Some(home) = std::env::var_os("USERPROFILE") {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
+    if let Some(home) = home {
         dirs.push(
             PathBuf::from(home)
                 .join(".pymobiledevice3")
@@ -278,8 +279,18 @@ fn download_file(url: &str, dest: &Path) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-fn download_file(_url: &str, _dest: &Path) -> Result<(), String> {
-    Err("automatic DDI download is only supported on Windows".into())
+fn download_file(url: &str, dest: &Path) -> Result<(), String> {
+    let status = std::process::Command::new("curl")
+        .arg("-fsSL")
+        .arg(url)
+        .arg("-o")
+        .arg(dest)
+        .status()
+        .map_err(|e| format!("curl: {e}"))?;
+    if !status.success() {
+        return Err(format!("curl failed with {status}"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

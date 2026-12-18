@@ -1,0 +1,14 @@
+[package]
+name = "raylink-apple-hid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Cross-platform CoreDevice RemotePairing & UniversalHID Wi-Fi/USB bridge for Ray-Link."
+
+[dependencies]
+zenlink-apple = { path = "../zenlink-apple" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "io-std", "io-util", "sync"] }
+log = { workspace = true }

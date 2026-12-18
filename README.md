@@ -36,7 +36,7 @@ Ray-Link takes [**ZenLink**](https://github.com/zenvyzenshiro/zenlink)'s battle-
 | :--- | :--- |
 | **🪶 Ultra-Lightweight Universal Install** | Single **Universal `.app` (`x86_64` + `arm64`)** under **~3 MB** compressed. Runs natively on Intel Macs and Apple Silicon M-series Macs on macOS 13+. |
 | **🍎 iPhone / iPad · USB (Zero Driver)** | Native **CoreMediaIO + AVFoundation** screen &amp; audio capture over Lightning / USB-C. No third-party USB driver swaps or Developer Mode required for 60 fps picture + sound. |
-| **📡 iPhone / iPad · Wi-Fi (AirPlay Receiver)** | Built-in **AirPlay 1 Mirroring Receiver** (Bonjour `_airplay._tcp` &amp; `_raop._tcp`, FairPlay `playfair`, Ed25519/X25519, AES-CTR H.264/HEVC + AudioToolbox AAC-ELD). Open **Control Center → Screen Mirroring → `Ray-Link`**. |
+| **📡 iPhone / iPad · Wi-Fi (AirPlay + Mouse &amp; Keyboard Control)** | Built-in **AirPlay 1 Mirroring Receiver** (auto-starts on launch) + **CoreDevice Wi-Fi HID (`RemotePairing` + `UniversalHID`)** for **full mouse touch, drag, scroll &amp; keyboard control on Intel &amp; Apple Silicon Macs** over the same Wi-Fi (after a one-time 5s USB pairing with Developer Mode ON on iOS 17+). |
 | **🤖 Android · USB &amp; Same Wi-Fi** | Native **ADB Host Protocol client** + bundled **`scrcpy-server-v5.0.1`** (60–120 fps, H.264 / H.265, 48 kHz stereo PCM sound on Android 11+). Auto-detects `adb` or installs Google's official Universal `platform-tools` (~8 MB) in one click. |
 | **📶 Seamless Wi-Fi Pairing (QR &amp; 1-Click)** | Switch any USB Android phone to Wi-Fi in one click (`tcpip:5555`), or scan Ray-Link's live **Wireless Debugging QR Code** (`_adb-tls-pairing._tcp`) on Android 11+. |
 | **⚡ Hardware VideoToolbox + Metal Layer** | Zero-copy `AVSampleBufferDisplayLayer` hardware decoding on Intel QuickSync and Apple Silicon Media Engine. |
@@ -113,7 +113,7 @@ On Windows, uninstall from **Settings → Apps** or run `Windows\Uninstall-ZenLi
 | Mode | Transport | Video / Audio | Control &amp; Notes |
 | :--- | :--- | :--- | :--- |
 | **iPhone / iPad · USB** | Lightning / USB-C (`CoreMediaIO` + `usbmuxd`) | Up to 60 fps native resolution + synced audio | Plug in cable &amp; tap **Trust This Computer**. No Developer Mode needed. |
-| **iPhone / iPad · Wi-Fi** | Same Wi-Fi (`AirPlay` port `7100`) | H.264 / HEVC up to 4K + AAC-ELD 44.1 kHz audio | Control Center → Screen Mirroring → **`Ray-Link`**. |
+| **iPhone / iPad · Wi-Fi** | Same Wi-Fi (`AirPlay` port `7100` + `CoreDevice RemotePairing`) | H.264 / HEVC up to 4K + AAC-ELD 44.1 kHz audio | **Picture + Sound** immediately (Control Center → Screen Mirroring → `Ray-Link`). **Full Mouse &amp; Keyboard Control** on Intel &amp; Apple Silicon Macs after a one-time USB pairing (`⚡ Enable iPhone Wi-Fi Control`, iOS 17+ Developer Mode ON). |
 | **Android · USB** | USB Cable (`ADB` + `scrcpy v5.0.1`) | H.264 / H.265 up to 120 fps + 48 kHz PCM audio (Android 11+) | Full touch, drag, scroll, keyboard, clipboard, APK &amp; file drop, stealth dim, apps launcher. |
 | **Android · Wi-Fi** | Same Wi-Fi (`ADB` TCP/IP or TLS) | Same as USB (up to 120 fps + audio) | 1-click switch from USB (`Wi-Fi / QR` button), QR code scan, or 6-digit Wireless Debugging pairing code. |
 

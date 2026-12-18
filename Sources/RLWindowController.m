@@ -20,6 +20,7 @@ static NSColor *RLAccentCyan(void) {
     NSButton *_muteBtn;
     NSButton *_installAdbBtn;
     NSButton *_fixFirewallBtn;
+    NSButton *_pairAppleWiFiBtn;
     NSVisualEffectView *_sidebarView;
     NSLayoutConstraint *_sidebarWidthConstraint;
     BOOL _firewallBlockingWiFi;
@@ -32,7 +33,9 @@ static NSColor *RLAccentCyan(void) {
     RLAudioEngine *_audioEngine;
     RLAirPlayServer *_airPlayServer;
     RLAppleUSBBridge *_appleUSB;
+    RLAppleHIDBridge *_appleHID;
     RLScrcpySession *_scrcpy;
+    RLAppleHIDProbeResult *_lastAppleProbe;
 
     NSTimer *_pollTimer;
     NSTimer *_toastTimer;
@@ -75,6 +78,8 @@ static NSColor *RLAccentCyan(void) {
         _airPlayServer.delegate = self;
         _appleUSB = [[RLAppleUSBBridge alloc] init];
         _appleUSB.delegate = self;
+        _appleHID = [[RLAppleHIDBridge alloc] init];
+        _appleHID.delegate = self;
         _scrcpy = [[RLScrcpySession alloc] init];
         _scrcpy.delegate = self;
         _activeModeLabel = @"Idle";
@@ -200,6 +205,9 @@ static NSColor *RLAccentCyan(void) {
     _fixFirewallBtn = [self styledButtonWithTitle:@"🔓 Allow Wi-Fi in macOS Firewall" action:@selector(fixFirewallClicked:) accent:NO];
     _fixFirewallBtn.hidden = YES;
 
+    _pairAppleWiFiBtn = [self styledButtonWithTitle:@"⚡ Enable iPhone Wi-Fi Control (1× USB)" action:@selector(pairAppleWiFiClicked:) accent:NO];
+    _pairAppleWiFiBtn.hidden = ([RLAppleHIDBridge helperExecutablePath] == nil);
+
     _startStopBtn = [self styledButtonWithTitle:@"Start Mirroring" action:@selector(toggleStartStop:) accent:YES];
     [_startStopBtn.heightAnchor constraintEqualToConstant:36].active = YES;
 
@@ -243,7 +251,7 @@ static NSColor *RLAccentCyan(void) {
     bottomRow.spacing = 6;
     bottomRow.translatesAutoresizingMaskIntoConstraints = NO;
 
-    for (NSView *v in @[brand, subBrand, devHdr, refreshBtn, wifiBtn, scroll, _fixFirewallBtn, _installAdbBtn, _startStopBtn,
+    for (NSView *v in @[brand, subBrand, devHdr, refreshBtn, wifiBtn, scroll, _pairAppleWiFiBtn, _fixFirewallBtn, _installAdbBtn, _startStopBtn,
                         ctrlHdr, row1, row2, row3, row4, bottomRow]) {
         [_sidebarView addSubview:v];
     }
@@ -264,7 +272,11 @@ static NSColor *RLAccentCyan(void) {
         [scroll.topAnchor constraintEqualToAnchor:devHdr.bottomAnchor constant:8],
         [scroll.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:12],
         [scroll.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-12],
-        [scroll.bottomAnchor constraintEqualToAnchor:_fixFirewallBtn.topAnchor constant:-6],
+        [scroll.bottomAnchor constraintEqualToAnchor:_pairAppleWiFiBtn.topAnchor constant:-6],
+
+        [_pairAppleWiFiBtn.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:14],
+        [_pairAppleWiFiBtn.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-14],
+        [_pairAppleWiFiBtn.bottomAnchor constraintEqualToAnchor:_fixFirewallBtn.topAnchor constant:-6],
 
         [_fixFirewallBtn.leadingAnchor constraintEqualToAnchor:_sidebarView.leadingAnchor constant:14],
         [_fixFirewallBtn.trailingAnchor constraintEqualToAnchor:_sidebarView.trailingAnchor constant:-14],
@@ -439,6 +451,11 @@ static NSColor *RLAccentCyan(void) {
         if (hasAdb) {
             [found addObjectsFromArray:[adb listDevices:nil]];
         }
+
+        // 4. Probe Apple Wi-Fi / USB CoreDevice HID capability
+        [self->_appleHID probeWithCompletion:^(RLAppleHIDProbeResult *res) {
+            self->_lastAppleProbe = res;
+        }];
 
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_installAdbBtn.hidden = hasAdb;
@@ -628,6 +645,7 @@ static NSColor *RLAccentCyan(void) {
 - (void)shutdownAllSessions {
     [_airPlayServer stop];
     [_appleUSB stopMirroring];
+    [_appleHID stopSession];
     [_scrcpy stop];
     [_audioEngine stop];
     [_videoView resetStream];
@@ -638,6 +656,34 @@ static NSColor *RLAccentCyan(void) {
     [self updateLiveStatsLabel];
 }
 
+- (void)pairAppleWiFiClicked:(id)sender {
+    [self showToast:@"Scanning USB iPhone/iPad for Wi-Fi Control setup..."];
+    [_appleHID probeWithCompletion:^(RLAppleHIDProbeResult *res) {
+        if (!res) {
+            [self showToast:@"Apple HID helper unavailable in this build."];
+            return;
+        }
+        NSDictionary *firstUSB = res.usbDevices.firstObject;
+        if (!firstUSB) {
+            [self showToast:@"Plug in your iPhone via USB cable once, tap Trust, and turn ON Developer Mode."];
+            return;
+        }
+        if (![firstUSB[@"paired"] boolValue]) {
+            [self showToast:@"Tap 'Trust This Computer' on your iPhone first, then click again."];
+            return;
+        }
+        NSString *udid = firstUSB[@"udid"];
+        self->_pairAppleWiFiBtn.enabled = NO;
+        [self->_appleHID prepareWiFiForUDID:udid statusUpdate:^(NSString *status) {
+            [self showToast:status];
+        } completion:^(BOOL success, NSString *message) {
+            self->_pairAppleWiFiBtn.enabled = YES;
+            [self showToast:message];
+            [self refreshAllDevices];
+        }];
+    }];
+}
+
 #pragma mark - Engine Delegates
 
 - (void)airPlayServerDidChangeState:(RLMirrorState)state deviceName:(NSString *)deviceName {
@@ -646,9 +692,13 @@ static NSColor *RLAccentCyan(void) {
     if (state == RLMirrorStateStreaming) {
         _emptyOverlay.hidden = YES;
         _startStopBtn.title = @"Stop Mirroring";
+        if (!_appleHID.isSessionActive && [RLAppleHIDBridge helperExecutablePath] != nil) {
+            [_appleHID startSessionOverWiFi:YES udid:nil];
+        }
     } else if (state == RLMirrorStateWaitingAirPlay) {
         _emptyOverlay.hidden = NO;
         _startStopBtn.title = @"Start Mirroring";
+        [_appleHID stopSession];
         [self updateWelcomeBannerText];
     }
     [self updateLiveStatsLabel];
@@ -683,7 +733,26 @@ static NSColor *RLAccentCyan(void) {
     _mirrorState = state;
     if (message.length > 0) _activeDeviceName = message;
     _emptyOverlay.hidden = (state == RLMirrorStateStreaming);
+    if (state == RLMirrorStateStreaming && !_appleHID.isSessionActive && [RLAppleHIDBridge helperExecutablePath] != nil) {
+        [_appleHID startSessionOverWiFi:NO udid:nil];
+    }
     [self updateLiveStatsLabel];
+}
+
+- (void)appleHIDBridgeDidConnectOverWiFi:(BOOL)isWiFi udid:(NSString *)udid {
+    _activeModeLabel = isWiFi ? @"AirPlay + Wi-Fi HID" : @"Apple USB + HID";
+    [self showToast:isWiFi ? @"iPhone Wi-Fi Mouse & Keyboard Control Active!" : @"iPhone USB Mouse & Keyboard Control Active!"];
+    [self updateLiveStatsLabel];
+}
+
+- (void)appleHIDBridgeDidReceiveStatus:(NSString *)message {
+    [self showToast:message];
+}
+
+- (void)appleHIDBridgeDidDisconnectWithError:(NSString *)errorMessage {
+    if (errorMessage.length > 0 && _mirrorState == RLMirrorStateStreaming) {
+        [self showToast:errorMessage];
+    }
 }
 
 - (void)scrcpyDidChangeState:(RLMirrorState)state message:(NSString *)message {
@@ -716,38 +785,80 @@ static NSColor *RLAccentCyan(void) {
 - (void)mirrorViewDidTouchAction:(uint8_t)action normalizedX:(float)u normalizedY:(float)v {
     if (_scrcpy.isRunning) {
         [_scrcpy sendTouchAction:action normalizedX:u normalizedY:v];
+    } else if (_appleHID.isSessionActive) {
+        BOOL landscape = (_videoView.videoWidth > _videoView.videoHeight);
+        BOOL contact = (action != 1); // 0=DOWN, 2=MOVE -> contact=YES; 1=UP -> contact=NO
+        [_appleHID sendTouchContact:contact normalizedU:u normalizedV:v isLandscape:landscape];
     }
 }
 
 - (void)mirrorViewDidScrollDeltaX:(float)dx deltaY:(float)dy normalizedX:(float)u normalizedY:(float)v {
     if (_scrcpy.isRunning) {
         [_scrcpy sendScrollDeltaX:dx deltaY:dy normalizedX:u normalizedY:v];
+    } else if (_appleHID.isSessionActive) {
+        BOOL landscape = (_videoView.videoWidth > _videoView.videoHeight);
+        float du = fmaxf(-0.25f, fminf(0.25f, dx * 0.005f));
+        float dv = fmaxf(-0.25f, fminf(0.25f, dy * 0.005f));
+        [_appleHID sendSwipeFromU1:u v1:v toU2:fmaxf(0.02f, fminf(0.98f, u + du))
+                                v2:fmaxf(0.02f, fminf(0.98f, v + dv))
+                       isLandscape:landscape];
     }
 }
 
 - (void)mirrorViewDidPressKey:(NSEvent *)event isDown:(BOOL)isDown {
-    if (!_scrcpy.isRunning) return;
-    if (isDown) {
-        // Intercept Command+V paste to Android
+    if (_scrcpy.isRunning) {
+        if (!isDown) return;
         if ((event.modifierFlags & NSEventModifierFlagCommand) && [event.charactersIgnoringModifiers.lowercaseString isEqualToString:@"v"]) {
             [self btnPasteClipboard:nil];
             return;
         }
         unsigned short kc = event.keyCode;
         int32_t androidKC = 0;
-        if (kc == 36) androidKC = 66;       // Return -> ENTER
-        else if (kc == 51) androidKC = 67;  // Delete -> DEL
-        else if (kc == 53) androidKC = 111; // Esc -> ESCAPE
-        else if (kc == 48) androidKC = 61;  // Tab -> TAB
-        else if (kc == 123) androidKC = 21; // Left
-        else if (kc == 124) androidKC = 22; // Right
-        else if (kc == 125) androidKC = 20; // Down
-        else if (kc == 126) androidKC = 19; // Up
+        if (kc == 36) androidKC = 66;
+        else if (kc == 51) androidKC = 67;
+        else if (kc == 53) androidKC = 111;
+        else if (kc == 48) androidKC = 61;
+        else if (kc == 123) androidKC = 21;
+        else if (kc == 124) androidKC = 22;
+        else if (kc == 125) androidKC = 20;
+        else if (kc == 126) androidKC = 19;
 
         if (androidKC != 0) {
             [_scrcpy sendKeyTap:androidKC meta:0];
         } else if (event.characters.length > 0 && !(event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl))) {
             [_scrcpy sendText:event.characters];
+        }
+        return;
+    }
+
+    if (_appleHID.isSessionActive) {
+        if (!isDown) return;
+        if (event.modifierFlags & NSEventModifierFlagCommand) {
+            NSString *ch = event.charactersIgnoringModifiers.lowercaseString;
+            if ([ch isEqualToString:@"c"]) { [_appleHID sendAction:@"copy" text:nil]; return; }
+            if ([ch isEqualToString:@"v"]) { [self btnPasteClipboard:nil]; return; }
+            if ([ch isEqualToString:@"x"]) { [_appleHID sendAction:@"cut" text:nil]; return; }
+            if ([ch isEqualToString:@"a"]) { [_appleHID sendAction:@"select-all" text:nil]; return; }
+            if ([ch isEqualToString:@"z"]) { [_appleHID sendAction:@"undo" text:nil]; return; }
+            if ([ch isEqualToString:@"k"]) { [_appleHID sendAction:@"toggle-keyboard" text:nil]; return; }
+            return;
+        }
+        unsigned short kc = event.keyCode;
+        uint8_t hidUsage = 0;
+        if (kc == 36) hidUsage = 0x28;       // Return
+        else if (kc == 51) hidUsage = 0x2A;  // Backspace
+        else if (kc == 53) hidUsage = 0x29;  // Escape
+        else if (kc == 48) hidUsage = 0x2B;  // Tab
+        else if (kc == 123) hidUsage = 0x50; // Left
+        else if (kc == 124) hidUsage = 0x4F; // Right
+        else if (kc == 125) hidUsage = 0x51; // Down
+        else if (kc == 126) hidUsage = 0x52; // Up
+
+        if (hidUsage != 0) {
+            [_appleHID sendHIDUsages:@[@(hidUsage)]];
+            [_appleHID sendHIDUsages:@[]];
+        } else if (event.characters.length > 0 && !(event.modifierFlags & NSEventModifierFlagControl)) {
+            [_appleHID sendText:event.characters];
         }
     }
 }
@@ -780,17 +891,28 @@ static NSColor *RLAccentCyan(void) {
 
 #pragma mark - Quick Actions & Shortcuts
 
-- (void)btnHome:(id)sender { if (_scrcpy.isRunning) [_scrcpy sendKeyTap:3 meta:0]; }
-- (void)btnBack:(id)sender { if (_scrcpy.isRunning) [_scrcpy sendBackOrScreenOn]; }
+- (void)btnHome:(id)sender {
+    if (_scrcpy.isRunning) [_scrcpy sendKeyTap:3 meta:0];
+    else if (_appleHID.isSessionActive) [_appleHID sendButton:@"home"];
+}
+- (void)btnBack:(id)sender {
+    if (_scrcpy.isRunning) [_scrcpy sendBackOrScreenOn];
+    else if (_appleHID.isSessionActive) [_appleHID sendButton:@"home"];
+}
 - (void)btnNotifications:(id)sender { if (_scrcpy.isRunning) [_scrcpy sendExpandNotifications]; }
 - (void)btnQuickSettings:(id)sender { if (_scrcpy.isRunning) [_scrcpy sendExpandSettings]; }
-- (void)btnLock:(id)sender { if (_scrcpy.isRunning) [_scrcpy sendKeyTap:26 meta:0]; }
+- (void)btnLock:(id)sender {
+    if (_scrcpy.isRunning) [_scrcpy sendKeyTap:26 meta:0];
+    else if (_appleHID.isSessionActive) [_appleHID sendAction:@"lock" text:nil];
+}
 
 - (void)btnStealthDim:(id)sender {
     if (_scrcpy.isRunning) {
         _stealthDimmed = !_stealthDimmed;
         [_scrcpy sendSetDisplayPower:!_stealthDimmed];
         [self showToast:_stealthDimmed ? @"Device screen dimmed (0%)" : @"Device screen restored"];
+    } else if (_appleHID.isSessionActive) {
+        [_appleHID sendAction:@"stealth" text:nil];
     }
 }
 
@@ -799,6 +921,9 @@ static NSColor *RLAccentCyan(void) {
     if (clip.length > 0 && _scrcpy.isRunning) {
         [_scrcpy sendSetClipboard:clip paste:YES];
         [self showToast:@"Pasted Mac clipboard to device"];
+    } else if (clip.length > 0 && _appleHID.isSessionActive) {
+        [_appleHID sendAction:@"paste-pc" text:clip];
+        [self showToast:@"Typed Mac clipboard to iPhone"];
     }
 }
 

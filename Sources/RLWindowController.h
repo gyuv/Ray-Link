@@ -7,6 +7,7 @@
 #import "RLADBClient.h"
 #import "RLScrcpySession.h"
 #import "RLVisionOCR.h"
+#import "RLAppleHIDBridge.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -16,7 +17,8 @@ NS_ASSUME_NONNULL_BEGIN
     RLVideoTouchDelegate,
     RLAirPlayServerDelegate,
     RLAppleUSBBridgeDelegate,
-    RLScrcpySessionDelegate
+    RLScrcpySessionDelegate,
+    RLAppleHIDBridgeDelegate
 >
 
 - (instancetype)init;

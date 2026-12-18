@@ -33,9 +33,21 @@ pub fn data_dir_in(base: &Path) -> PathBuf {
     base.join(DATA_DIR_NAME)
 }
 
-/// `%LOCALAPPDATA%\ZenLink-Next`, when LOCALAPPDATA is set.
+/// `%LOCALAPPDATA%\ZenLink-Next` on Windows, or `~/Library/Application Support/RayLink` on macOS.
 pub fn local_data_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|b| data_dir_in(Path::new(&b)))
+    #[cfg(windows)]
+    {
+        std::env::var_os("LOCALAPPDATA").map(|b| data_dir_in(Path::new(&b)))
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME").map(|h| {
+            PathBuf::from(h)
+                .join("Library")
+                .join("Application Support")
+                .join("RayLink")
+        })
+    }
 }
 
 #[cfg(test)]

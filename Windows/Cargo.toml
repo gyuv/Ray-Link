@@ -8,6 +8,7 @@ members = [
     "ZenshiroDev/crates/zenlink-audio",
     "ZenshiroDev/crates/zenlink-apple",
     "ZenshiroDev/crates/zenlink-airplay",
+    "ZenshiroDev/crates/raylink-apple-hid",
 ]
 
 [workspace.package]
