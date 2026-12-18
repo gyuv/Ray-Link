@@ -22,6 +22,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) BOOL isWiFiSession;
 
 + (nullable NSString *)helperExecutablePath;
++ (BOOL)hasAnyWiFiPairingRecord;
 
 - (void)probeWithCompletion:(void (^)(RLAppleHIDProbeResult * _Nullable result))completion;
 - (void)prepareWiFiForUDID:(NSString *)udid

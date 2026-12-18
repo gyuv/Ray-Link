@@ -69,15 +69,22 @@
     [CATransaction commit];
 }
 
-- (void)updateLayerTransform {
-    if (_rotationDegrees == 0) {
-        _displayLayer.affineTransform = CGAffineTransformIdentity;
-        _displayLayer.frame = self.bounds;
-    } else {
-        CGFloat rad = (CGFloat)_rotationDegrees * M_PI / 180.0;
-        _displayLayer.affineTransform = CGAffineTransformMakeRotation(-rad);
-        _displayLayer.frame = self.bounds;
+static void RLApplyRotationToLayer(AVSampleBufferDisplayLayer *layer, CGRect viewBounds, NSInteger rotationDegrees) {
+    if (!layer) return;
+    layer.affineTransform = CGAffineTransformIdentity;
+    BOOL swapped = (rotationDegrees == 90 || rotationDegrees == 270);
+    layer.bounds = swapped
+        ? CGRectMake(0, 0, viewBounds.size.height, viewBounds.size.width)
+        : viewBounds;
+    layer.position = CGPointMake(CGRectGetMidX(viewBounds), CGRectGetMidY(viewBounds));
+    if (rotationDegrees != 0) {
+        CGFloat rad = (CGFloat)rotationDegrees * M_PI / 180.0;
+        layer.affineTransform = CGAffineTransformMakeRotation(-rad);
     }
+}
+
+- (void)updateLayerTransform {
+    RLApplyRotationToLayer(_displayLayer, self.bounds, _rotationDegrees);
 }
 
 - (uint32_t)videoWidth { return _videoW; }
@@ -100,6 +107,7 @@
     _vpsData = nil;
     _videoW = 0;
     _videoH = 0;
+    _rotationDegrees = 0;
     _measuredFPS = 0.0;
     _frameCountInWindow = 0;
     _fpsWindowStart = CACurrentMediaTime();
@@ -107,9 +115,11 @@
     AVSampleBufferDisplayLayer *layer = _displayLayer;
     if (layer) {
         if ([NSThread isMainThread]) {
+            RLApplyRotationToLayer(layer, self.bounds, 0);
             [layer flushAndRemoveImage];
         } else {
             dispatch_async(dispatch_get_main_queue(), ^{
+                RLApplyRotationToLayer(layer, layer.superlayer ? layer.superlayer.bounds : layer.bounds, 0);
                 [layer flushAndRemoveImage];
             });
         }
@@ -306,21 +316,31 @@ static NSArray<NSData *> *RLSplitAnnexBNALs(const uint8_t *bytes, size_t len) {
 - (void)enqueueSampleBuffer:(CMSampleBufferRef)sampleBuffer {
     if (!sampleBuffer) return;
     CVImageBufferRef imgBuf = CMSampleBufferGetImageBuffer(sampleBuffer);
+    BOOL dimsChanged = NO;
     if (imgBuf) {
-        _videoW = (uint32_t)CVPixelBufferGetWidth(imgBuf);
-        _videoH = (uint32_t)CVPixelBufferGetHeight(imgBuf);
+        uint32_t newW = (uint32_t)CVPixelBufferGetWidth(imgBuf);
+        uint32_t newH = (uint32_t)CVPixelBufferGetHeight(imgBuf);
+        if (_videoW > 0 && _videoH > 0 && (newW != _videoW || newH != _videoH)) {
+            dimsChanged = YES;
+        }
+        _videoW = newW;
+        _videoH = newH;
         [_captureLock lock];
         if (_latestPixelBuffer) CVPixelBufferRelease(_latestPixelBuffer);
         _latestPixelBuffer = CVPixelBufferRetain(imgBuf);
         [_captureLock unlock];
     }
-    [self displaySampleBuffer:sampleBuffer];
+    [self displaySampleBuffer:sampleBuffer flushFirst:dimsChanged];
 }
 
 - (void)displaySampleBuffer:(CMSampleBufferRef)sampleBuffer {
+    [self displaySampleBuffer:sampleBuffer flushFirst:NO];
+}
+
+- (void)displaySampleBuffer:(CMSampleBufferRef)sampleBuffer flushFirst:(BOOL)flushFirst {
     CFRetain(sampleBuffer);
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (self->_displayLayer.status == AVQueuedSampleBufferRenderingStatusFailed) {
+        if (flushFirst || self->_displayLayer.status == AVQueuedSampleBufferRenderingStatusFailed) {
             [self->_displayLayer flush];
         }
         [self->_displayLayer enqueueSampleBuffer:sampleBuffer];

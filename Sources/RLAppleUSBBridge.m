@@ -227,6 +227,21 @@
     [videoOut setSampleBufferDelegate:self queue:_videoQueue];
     if ([session canAddOutput:videoOut]) {
         [session addOutput:videoOut];
+        AVCaptureConnection *conn = [videoOut connectionWithMediaType:AVMediaTypeVideo];
+        if (conn) {
+            if (@available(macOS 14.0, *)) {
+                if ([conn isVideoRotationAngleSupported:0.0]) {
+                    conn.videoRotationAngle = 0.0;
+                }
+            } else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+                if (conn.isVideoOrientationSupported) {
+                    conn.videoOrientation = AVCaptureVideoOrientationPortrait;
+                }
+#pragma clang diagnostic pop
+            }
+        }
     }
 
     AVCaptureAudioPreviewOutput *audioPreview = [[AVCaptureAudioPreviewOutput alloc] init];

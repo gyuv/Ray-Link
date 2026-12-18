@@ -1,5 +1,15 @@
 # Changelog
 
+## [v1.3.2] - 2026-12-19
+### Fixed
+- **iPhone USB Portrait Orientation & Rotation Handling**:
+  - Explicitly enforced `0°` (`Portrait`) on CoreMediaIO `AVCaptureConnection` (`videoRotationAngle` / `videoOrientation`) in `RLAppleUSBBridge`.
+  - Flushed `AVSampleBufferDisplayLayer` cleanly when pixel dimensions change (`1170x2532 <-> 2532x1170`) and reset `rotationDegrees` to `0` on `resetStream` (using a dealloc-safe `RLApplyRotationToLayer` helper).
+  - Updated rotated layer layout (`bounds`/`position`/`affineTransform`) to prevent aspect clipping at `90°`/`270°`, relabeled the toolbar rotate button from `⟳` to `↻90°`, and added rotation toast feedback.
+- **iPhone Wi-Fi Pairing & Control (`RLAppleHIDBridge`)**:
+  - Added `_remotepairing._tcp` to `NSBonjourServices` in `Info.plist` for macOS Sequoia Local Network permission compatibility.
+  - Streamed `prepare-wifi` & `session` JSON lines incrementally until pipe EOF, added `hasAnyWiFiPairingRecord` status detection (`✓ iPhone Wi-Fi Paired`), and displayed clear `NSAlert` guidance/results on pairing success or error.
+
 ## [v1.3.1] - 2026-12-19
 ### Fixed
 - Fixed launch crash (`EXC_BAD_ACCESS` stack overflow in `NSTableViewSelectionDidChangeNotification`) caused by calling `reloadData` + `selectRowIndexes:` inside `tableViewSelectionDidChange:`. Device row highlight styles now update directly via `refreshDeviceRowStyles` without re-triggering selection notifications.

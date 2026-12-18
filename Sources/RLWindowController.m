@@ -242,7 +242,10 @@ static NSColor *RLAccentCyan(void) {
     _fixFirewallBtn = [self styledButtonWithTitle:@"🔓 Allow Wi-Fi in Firewall" action:@selector(fixFirewallClicked:) accent:NO];
     _fixFirewallBtn.hidden = YES;
 
-    _pairAppleWiFiBtn = [self styledButtonWithTitle:@"⚡ Pair iPhone Wi-Fi (1× USB)" action:@selector(pairAppleWiFiClicked:) accent:NO];
+    BOOL wifiPaired = [RLAppleHIDBridge hasAnyWiFiPairingRecord];
+    _pairAppleWiFiBtn = [self styledButtonWithTitle:(wifiPaired ? @"✓ iPhone Wi-Fi Paired (Re-pair)" : @"⚡ Pair iPhone Wi-Fi (1× USB)")
+                                             action:@selector(pairAppleWiFiClicked:)
+                                             accent:NO];
     _pairAppleWiFiBtn.hidden = ([RLAppleHIDBridge helperExecutablePath] == nil);
 
     _startStopBtn = [self styledButtonWithTitle:@"Start Mirroring" action:@selector(toggleStartStop:) accent:YES];
@@ -251,8 +254,8 @@ static NSColor *RLAccentCyan(void) {
     // Minimal 4-icon utility strip (no cluttered remote control grid)
     _muteBtn = [self styledButtonWithTitle:@"🔊" action:@selector(toggleMute) accent:NO];
     _muteBtn.toolTip = @"Mute / Unmute Sound (⌘M)";
-    NSButton *rotBtn = [self styledButtonWithTitle:@"⟳" action:@selector(toggleRotate) accent:NO];
-    rotBtn.toolTip = @"Rotate 90° (⌘R)";
+    NSButton *rotBtn = [self styledButtonWithTitle:@"↻90°" action:@selector(toggleRotate) accent:NO];
+    rotBtn.toolTip = @"Rotate Display 90° (⌘R)";
     NSButton *obsBtn = [self styledButtonWithTitle:@"OBS" action:@selector(toggleOBSBorderlessMode) accent:NO];
     obsBtn.toolTip = @"Clean OBS Window (⌘B)";
     NSButton *settingsBtn = [self styledButtonWithTitle:@"⚙" action:@selector(openSettingsSheet) accent:NO];
@@ -440,6 +443,9 @@ static NSColor *RLAccentCyan(void) {
         }
 
         dispatch_async(dispatch_get_main_queue(), ^{
+            BOOL wifiPaired = [RLAppleHIDBridge hasAnyWiFiPairingRecord];
+            self->_pairAppleWiFiBtn.title = wifiPaired ? @"✓ iPhone Wi-Fi Paired (Re-pair)" : @"⚡ Pair iPhone Wi-Fi (1× USB)";
+
             NSMutableArray<RLDevice *> *found = [NSMutableArray array];
 
             // Always include AirPlay Wi-Fi Receiver entry (built on main queue for thread safety)
@@ -455,11 +461,12 @@ static NSColor *RLAccentCyan(void) {
             if (self->_firewallBlockingWiFi) {
                 ap.statusText = @"⚠️ Blocked by macOS Firewall · Click Allow Wi-Fi";
             } else if (self->_airPlayServer.isRunning) {
-                ap.statusText = self->_localWiFiIP.length > 0
+                NSString *base = self->_localWiFiIP.length > 0
                     ? [NSString stringWithFormat:@"Listening on %@:%u", self->_localWiFiIP, self->_airPlayServer.boundPort]
                     : @"Listening on Wi-Fi (Control Center → Screen Mirroring)";
+                ap.statusText = wifiPaired ? [base stringByAppendingString:@" · Wi-Fi HID ✓"] : base;
             } else {
-                ap.statusText = @"Ready · AirPlay Receiver";
+                ap.statusText = wifiPaired ? @"Ready · AirPlay + Wi-Fi HID ✓" : @"Ready · AirPlay Receiver";
             }
             [found addObject:ap];
             [found addObjectsFromArray:usbAndAdb];
@@ -687,29 +694,47 @@ static NSColor *RLAccentCyan(void) {
 }
 
 - (void)pairAppleWiFiClicked:(id)sender {
+    _pairAppleWiFiBtn.enabled = NO;
     [self showToast:@"Scanning USB iPhone/iPad for Wi-Fi Control setup..."];
     [_appleHID probeWithCompletion:^(RLAppleHIDProbeResult *res) {
         if (!res) {
-            [self showToast:@"Apple HID helper unavailable in this build."];
+            self->_pairAppleWiFiBtn.enabled = YES;
+            NSAlert *a = [[NSAlert alloc] init];
+            a.messageText = @"Apple Wi-Fi Helper Unavailable";
+            a.informativeText = @"The raylink-apple-hid helper binary could not be launched from the app bundle.";
+            [a runModal];
             return;
         }
         NSDictionary *firstUSB = res.usbDevices.firstObject;
         if (!firstUSB) {
-            [self showToast:@"Plug in your iPhone via USB cable once, tap Trust, and turn ON Developer Mode."];
+            self->_pairAppleWiFiBtn.enabled = YES;
+            NSAlert *a = [[NSAlert alloc] init];
+            a.messageText = @"Connect iPhone / iPad via USB Once";
+            a.informativeText = @"Plug your iPhone/iPad into this Mac using a USB cable, unlock it, tap 'Trust This Computer', turn ON Settings → Privacy & Security → Developer Mode (iOS 17+), then click again.";
+            [a runModal];
             return;
         }
         if (![firstUSB[@"paired"] boolValue]) {
-            [self showToast:@"Tap 'Trust This Computer' on your iPhone first, then click again."];
+            self->_pairAppleWiFiBtn.enabled = YES;
+            NSAlert *a = [[NSAlert alloc] init];
+            a.messageText = @"Trust This Computer Required";
+            a.informativeText = @"Unlock your iPhone/iPad and tap 'Trust' on the prompt, then click again.";
+            [a runModal];
             return;
         }
         NSString *udid = firstUSB[@"udid"];
-        self->_pairAppleWiFiBtn.enabled = NO;
         [self->_appleHID prepareWiFiForUDID:udid statusUpdate:^(NSString *status) {
             [self showToast:status];
         } completion:^(BOOL success, NSString *message) {
             self->_pairAppleWiFiBtn.enabled = YES;
             [self showToast:message];
             [self refreshAllDevices];
+            NSAlert *a = [[NSAlert alloc] init];
+            a.messageText = success ? @"iPhone Wi-Fi Control Paired!" : @"iPhone Wi-Fi Pairing Failed";
+            a.informativeText = success
+                ? @"You can unplug the USB cable now.\n\nTo mirror & control wirelessly:\n1. Make sure Mac & iPhone are on the same Wi-Fi.\n2. Open Control Center → Screen Mirroring → tap Ray-Link."
+                : (message ?: @"Ensure Developer Mode is ON and iPhone is unlocked.");
+            [a runModal];
         }];
     }];
 }
@@ -968,6 +993,9 @@ static NSColor *RLAccentCyan(void) {
     if (_scrcpy.isRunning && _videoView.rotationDegrees == 0) {
         [_scrcpy sendRotateDevice];
     }
+    [self showToast:_videoView.rotationDegrees == 0
+        ? @"Display rotation reset (0°)"
+        : [NSString stringWithFormat:@"Display rotated %ld° (⌘R)", (long)_videoView.rotationDegrees]];
 }
 
 - (void)toggleMute {

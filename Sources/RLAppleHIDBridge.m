@@ -44,6 +44,17 @@
     return nil;
 }
 
++ (BOOL)hasAnyWiFiPairingRecord {
+    NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@".pymobiledevice3"];
+    NSArray<NSString *> *items = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil];
+    for (NSString *name in items) {
+        if ([name hasPrefix:@"remote_"] && [name hasSuffix:@".plist"]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 - (void)probeWithCompletion:(void (^)(RLAppleHIDProbeResult * _Nullable result))completion {
     NSString *helper = [RLAppleHIDBridge helperExecutablePath];
     if (!helper) {
@@ -99,27 +110,37 @@
             return;
         }
         NSFileHandle *fh = outPipe.fileHandleForReading;
-        NSData *allData = [fh readDataToEndOfFile];
-        [t waitUntilExit];
-
-        NSString *txt = [[NSString alloc] initWithData:allData encoding:NSUTF8StringEncoding] ?: @"";
+        NSMutableData *buf = [NSMutableData data];
         BOOL ok = NO;
         NSString *finalMsg = @"Setup finished";
-        for (NSString *line in [txt componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
-            if (line.length == 0) continue;
-            NSDictionary *obj = [NSJSONSerialization JSONObjectWithData:[line dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-            if (![obj isKindOfClass:[NSDictionary class]]) continue;
-            NSString *ev = obj[@"event"];
-            NSString *msg = obj[@"message"];
-            if ([ev isEqualToString:@"status"] && msg && statusUpdate) {
-                dispatch_async(dispatch_get_main_queue(), ^{ statusUpdate(msg); });
-            } else if ([ev isEqualToString:@"prepared"]) {
-                ok = [obj[@"ok"] boolValue];
-                finalMsg = msg ?: finalMsg;
-            } else if ([ev isEqualToString:@"error"]) {
-                ok = NO;
-                finalMsg = msg ?: @"Pairing error";
+        while (YES) {
+            NSData *chunk = [fh availableData];
+            if (chunk.length == 0) break;
+            [buf appendData:chunk];
+            while (YES) {
+                NSRange nl = [buf rangeOfData:[@"\n" dataUsingEncoding:NSUTF8StringEncoding] options:0 range:NSMakeRange(0, buf.length)];
+                if (nl.location == NSNotFound) break;
+                NSData *lineData = [buf subdataWithRange:NSMakeRange(0, nl.location)];
+                [buf replaceBytesInRange:NSMakeRange(0, nl.location + 1) withBytes:NULL length:0];
+                if (lineData.length == 0) continue;
+                NSDictionary *obj = [NSJSONSerialization JSONObjectWithData:lineData options:0 error:nil];
+                if (![obj isKindOfClass:[NSDictionary class]]) continue;
+                NSString *ev = obj[@"event"];
+                NSString *msg = obj[@"message"];
+                if ([ev isEqualToString:@"status"] && msg && statusUpdate) {
+                    dispatch_async(dispatch_get_main_queue(), ^{ statusUpdate(msg); });
+                } else if ([ev isEqualToString:@"prepared"]) {
+                    ok = [obj[@"ok"] boolValue];
+                    finalMsg = msg ?: finalMsg;
+                } else if ([ev isEqualToString:@"error"]) {
+                    ok = NO;
+                    finalMsg = msg ?: @"Pairing error";
+                }
             }
+        }
+        [t waitUntilExit];
+        if (!ok && [finalMsg isEqualToString:@"Setup finished"] && t.terminationStatus != 0) {
+            finalMsg = [NSString stringWithFormat:@"Apple HID helper exited with status %d", t.terminationStatus];
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             if (completion) completion(ok, finalMsg);
@@ -153,7 +174,7 @@
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSMutableData *buf = [NSMutableData data];
-        while (t.isRunning) {
+        while (YES) {
             NSData *chunk = [readFH availableData];
             if (chunk.length == 0) break;
             [buf appendData:chunk];
