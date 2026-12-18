@@ -10,6 +10,10 @@
     NSLock *_writeLock;
     BOOL _sessionActive;
     BOOL _isWiFiSession;
+    BOOL _touchDownActive;
+    float _lastSentU;
+    float _lastSentV;
+    CFTimeInterval _lastMoveTime;
 }
 @end
 
@@ -260,7 +264,23 @@ static void RLMapPortrait(float u, float v, BOOL isLandscape, float *outU, float
     if (!_sessionActive) return;
     float pu = 0, pv = 0;
     RLMapPortrait(u, v, isLandscape, &pu, &pv);
-    [self sendJSON:@{@"cmd": @"touch", @"contact": @(contact), @"u": @(pu), @"v": @(pv)}];
+    if (!contact) {
+        _touchDownActive = NO;
+        [self sendJSON:@{@"cmd": @"touch", @"contact": @NO, @"u": @(pu), @"v": @(pv)}];
+        return;
+    }
+    CFTimeInterval now = CFAbsoluteTimeGetCurrent();
+    if (_touchDownActive) {
+        float dist = fabsf(pu - _lastSentU) + fabsf(pv - _lastSentV);
+        if ((now - _lastMoveTime) < 0.025 && dist < 0.08f) {
+            return;
+        }
+    }
+    _touchDownActive = YES;
+    _lastSentU = pu;
+    _lastSentV = pv;
+    _lastMoveTime = now;
+    [self sendJSON:@{@"cmd": @"touch", @"contact": @YES, @"u": @(pu), @"v": @(pv)}];
 }
 
 - (void)sendSwipeFromU1:(float)u1 v1:(float)v1 toU2:(float)u2 v2:(float)v2 isLandscape:(BOOL)isLandscape {

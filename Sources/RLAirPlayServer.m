@@ -770,8 +770,8 @@ cleanup:
     res[@"model"] = @"AppleTV3,2";
     res[@"initialVolume"] = @(0.0);
     res[@"audioLatencies"] = @[
-        @{@"type": @100, @"audioType": @"default", @"inputLatencyMicros": @0, @"outputLatencyMicros": @NO},
-        @{@"type": @101, @"audioType": @"default", @"inputLatencyMicros": @0, @"outputLatencyMicros": @NO}
+        @{@"type": @100, @"audioType": @"default", @"inputLatencyMicros": @0, @"outputLatencyMicros": @0},
+        @{@"type": @101, @"audioType": @"default", @"inputLatencyMicros": @0, @"outputLatencyMicros": @0}
     ];
     res[@"audioFormats"] = @[
         @{@"type": @100, @"audioInputFormats": @(0x3FFFFFC), @"audioOutputFormats": @(0x3FFFFFC)},
@@ -780,8 +780,8 @@ cleanup:
     res[@"displays"] = @[@{
         @"uuid": @"e0ff8a27-6738-3d56-8a16-cc53aacee925",
         @"widthPhysical": @0, @"heightPhysical": @0,
-        @"width": @3840, @"height": @2160,
-        @"widthPixels": @3840, @"heightPixels": @2160,
+        @"width": @1920, @"height": @1080,
+        @"widthPixels": @1920, @"heightPixels": @1080,
         @"rotation": @NO, @"refreshRate": @(1.0 / 60.0),
         @"maxFPS": @60, @"overscanned": @NO, @"features": @14
     }];
@@ -874,22 +874,46 @@ cleanup:
     return [NSPropertyListSerialization dataWithPropertyList:res format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil] ?: [NSData data];
 }
 
+static void RLFillNTPTimestamp(uint8_t *out8) {
+    double now = [[NSDate date] timeIntervalSince1970] + 2208988800.0;
+    uint32_t sec = (uint32_t)now;
+    uint32_t frac = (uint32_t)((now - (double)sec) * 4294967296.0);
+    uint32_t beSec = CFSwapInt32HostToBig(sec);
+    uint32_t beFrac = CFSwapInt32HostToBig(frac);
+    memcpy(out8, &beSec, 4);
+    memcpy(out8 + 4, &beFrac, 4);
+}
+
 - (void)runNTPKeepaliveOnFD:(int)fd peerIP:(NSString *)peerIP port:(uint16_t)port generation:(uint64_t)gen {
     struct sockaddr_in dst = {0};
     dst.sin_family = AF_INET;
     dst.sin_port = htons(port);
     inet_pton(AF_INET, peerIP.UTF8String, &dst.sin_addr);
+    CFTimeInterval lastKeepalive = 0;
+
     while (_running && _sessionGen == gen && fd == _timingFD) {
-        double now = [[NSDate date] timeIntervalSince1970] + 2208988800.0;
-        uint32_t sec = (uint32_t)now;
-        uint32_t frac = (uint32_t)((now - (double)sec) * 4294967296.0);
-        uint8_t pkt[32] = {0x80, 0xD2, 0x00, 0x07};
-        uint32_t beSec = CFSwapInt32HostToBig(sec);
-        uint32_t beFrac = CFSwapInt32HostToBig(frac);
-        memcpy(pkt + 24, &beSec, 4);
-        memcpy(pkt + 28, &beFrac, 4);
-        if (sendto(fd, pkt, sizeof(pkt), 0, (struct sockaddr *)&dst, sizeof(dst)) < 0) break;
-        sleep(3);
+        struct pollfd pfd = { .fd = fd, .events = POLLIN };
+        int pr = poll(&pfd, 1, 500);
+        if (pr > 0 && (pfd.revents & POLLIN)) {
+            uint8_t req[64];
+            struct sockaddr_in from = {0};
+            socklen_t flen = sizeof(from);
+            ssize_t n = recvfrom(fd, req, sizeof(req), 0, (struct sockaddr *)&from, &flen);
+            if (n >= 32 && (req[1] & 0x7F) == 0x52) {
+                uint8_t resp[32] = {0x80, 0xD3, 0x00, 0x07};
+                memcpy(resp + 8, req + 24, 8);
+                RLFillNTPTimestamp(resp + 16);
+                RLFillNTPTimestamp(resp + 24);
+                sendto(fd, resp, sizeof(resp), 0, (struct sockaddr *)&from, flen);
+            }
+        }
+        CFTimeInterval now = CFAbsoluteTimeGetCurrent();
+        if (now - lastKeepalive >= 3.0) {
+            uint8_t pkt[32] = {0x80, 0xD2, 0x00, 0x07};
+            RLFillNTPTimestamp(pkt + 24);
+            if (sendto(fd, pkt, sizeof(pkt), 0, (struct sockaddr *)&dst, sizeof(dst)) < 0) break;
+            lastKeepalive = now;
+        }
     }
 }
 
@@ -901,6 +925,8 @@ cleanup:
         if (vfd < 0) break;
         int one = 1;
         setsockopt(vfd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        int rcvBuf = 1048576;
+        setsockopt(vfd, SOL_SOCKET, SO_RCVBUF, &rcvBuf, sizeof(rcvBuf));
         dispatch_async(_serverQueue, ^{
             [self readMirrorVideoFromFD:vfd key:key iv:iv generation:gen];
         });

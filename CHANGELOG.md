@@ -1,5 +1,16 @@
 # Changelog
 
+## [v1.3.3] - 2026-12-19
+### Improved & Fixed
+- **AirPlay 60 fps & Low-Latency Pipeline (`RLAirPlayServer` & `RLVideoRenderer`)**:
+  - Switched AirPlay display advertisement from 4K (`3840x2160`) to `1920x1080` (`maxFPS: 60`) to cut Wi-Fi video bitrate & encoder load by 4×.
+  - Added full AirPlay NTP timing request/response handling (`0x80 0xD2` -> `0x80 0xD3`) in `runNTPKeepaliveOnFD:` and increased mirror TCP `SO_RCVBUF` to `1 MB`.
+  - Detected actual IDR keyframes (`RLAVCCContainsKeyframe`) instead of marking every AirPlay inter-frame as sync, and protected `_formatDesc` updates with `_captureLock`.
+  - Disabled the 200ms RTCP keyframe storm (`key_flag=false` in `gate_only` mode) in `raylink-apple-hid` so AirPlay Wi-Fi isn't throttled to 5 fps.
+- **Smooth Wi-Fi Mouse Drag & Trackpad Scrolling (`RLAppleHIDBridge` & `RLWindowController`)**:
+  - Coalesced drag moves (`25ms` interval) while keeping mouse down/up instantaneous, eliminating stdin queue lag over Wi-Fi HID.
+  - Replaced multi-swipe scroll storms with continuous finger-drag scrolling (`Touch Down -> Move -> 110ms Touch Up`), fixed rotated touch un-mapping, and added `⌘H` Home shortcut.
+
 ## [v1.3.2] - 2026-12-19
 ### Fixed
 - **iPhone USB Portrait Orientation & Rotation Handling**:

@@ -48,6 +48,12 @@ static NSColor *RLAccentCyan(void) {
     NSTimer *_qrPollTimer;
     NSString *_qrTokenName;
     NSString *_qrTokenPass;
+
+    // Continuous trackpad/mouse scroll-as-drag state for iOS Wi-Fi HID
+    BOOL _iosScrollActive;
+    float _iosScrollU;
+    float _iosScrollV;
+    NSTimer *_iosScrollEndTimer;
 }
 @end
 
@@ -680,6 +686,9 @@ static NSColor *RLAccentCyan(void) {
 }
 
 - (void)shutdownAllSessions {
+    _iosScrollActive = NO;
+    [_iosScrollEndTimer invalidate];
+    _iosScrollEndTimer = nil;
     [_airPlayServer stop];
     [_appleUSB stopMirroring];
     [_appleHID stopSession];
@@ -857,12 +866,27 @@ static NSColor *RLAccentCyan(void) {
     if (_scrcpy.isRunning) {
         [_scrcpy sendScrollDeltaX:dx deltaY:dy normalizedX:u normalizedY:v];
     } else if (_appleHID.isSessionActive) {
+        if (fabsf(dx) < 0.01f && fabsf(dy) < 0.01f) return;
         BOOL landscape = (_videoView.videoWidth > _videoView.videoHeight);
-        float du = fmaxf(-0.25f, fminf(0.25f, dx * 0.005f));
-        float dv = fmaxf(-0.25f, fminf(0.25f, dy * 0.005f));
-        [_appleHID sendSwipeFromU1:u v1:v toU2:fmaxf(0.02f, fminf(0.98f, u + du))
-                                v2:fmaxf(0.02f, fminf(0.98f, v + dv))
-                       isLandscape:landscape];
+        if (!_iosScrollActive) {
+            _iosScrollActive = YES;
+            _iosScrollU = fmaxf(0.06f, fminf(0.94f, u));
+            _iosScrollV = fmaxf(0.08f, fminf(0.92f, v));
+            [_appleHID sendTouchContact:YES normalizedU:_iosScrollU normalizedV:_iosScrollV isLandscape:landscape];
+        }
+        _iosScrollU = fmaxf(0.04f, fminf(0.96f, _iosScrollU + dx * 0.003f));
+        _iosScrollV = fmaxf(0.06f, fminf(0.94f, _iosScrollV + dy * 0.003f));
+        [_appleHID sendTouchContact:YES normalizedU:_iosScrollU normalizedV:_iosScrollV isLandscape:landscape];
+
+        [_iosScrollEndTimer invalidate];
+        __weak typeof(self) weakSelf = self;
+        _iosScrollEndTimer = [NSTimer scheduledTimerWithTimeInterval:0.11 repeats:NO block:^(NSTimer * _Nonnull t) {
+            __strong typeof(weakSelf) s = weakSelf;
+            if (!s || !s->_iosScrollActive) return;
+            s->_iosScrollActive = NO;
+            BOOL ls = (s->_videoView.videoWidth > s->_videoView.videoHeight);
+            [s->_appleHID sendTouchContact:NO normalizedU:s->_iosScrollU normalizedV:s->_iosScrollV isLandscape:ls];
+        }];
     }
 }
 
@@ -901,6 +925,7 @@ static NSColor *RLAccentCyan(void) {
             if ([ch isEqualToString:@"x"]) { [_appleHID sendAction:@"cut" text:nil]; return; }
             if ([ch isEqualToString:@"a"]) { [_appleHID sendAction:@"select-all" text:nil]; return; }
             if ([ch isEqualToString:@"z"]) { [_appleHID sendAction:@"undo" text:nil]; return; }
+            if ([ch isEqualToString:@"h"]) { [_appleHID sendButton:@"home"]; return; }
             if ([ch isEqualToString:@"k"]) { [_appleHID sendAction:@"toggle-keyboard" text:nil]; return; }
             return;
         }

@@ -130,6 +130,8 @@ static void RLApplyRotationToLayer(AVSampleBufferDisplayLayer *layer, CGRect vie
 
 - (BOOL)configureWithAtom:(NSData *)atomData isHEVC:(BOOL)isHEVC width:(uint32_t)width height:(uint32_t)height {
     if (atomData.length < 7) return NO;
+    uint32_t prevW = _videoW;
+    uint32_t prevH = _videoH;
     _isHEVC = isHEVC;
     _videoW = width > 0 ? width : 1920;
     _videoH = height > 0 ? height : 1080;
@@ -152,6 +154,7 @@ static void RLApplyRotationToLayer(AVSampleBufferDisplayLayer *layer, CGRect vie
     if (st != noErr || !newDesc) {
         return NO;
     }
+    [_captureLock lock];
     if (_formatDesc) CFRelease(_formatDesc);
     _formatDesc = newDesc;
     CMVideoDimensions dims = CMVideoFormatDescriptionGetDimensions(_formatDesc);
@@ -159,12 +162,43 @@ static void RLApplyRotationToLayer(AVSampleBufferDisplayLayer *layer, CGRect vie
         _videoW = (uint32_t)dims.width;
         _videoH = (uint32_t)dims.height;
     }
+    [_captureLock unlock];
+
+    if (prevW > 0 && prevH > 0 && (_videoW != prevW || _videoH != prevH)) {
+        AVSampleBufferDisplayLayer *layer = _displayLayer;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [layer flush];
+        });
+    }
     return YES;
 }
 
+static BOOL RLAVCCContainsKeyframe(const uint8_t *b, size_t len, BOOL isHEVC) {
+    size_t pos = 0;
+    while (pos + 5 <= len) {
+        uint32_t sz = ((uint32_t)b[pos] << 24) | ((uint32_t)b[pos + 1] << 16) |
+                      ((uint32_t)b[pos + 2] << 8) | (uint32_t)b[pos + 3];
+        if (sz == 0 || pos + 4 + sz > len) break;
+        uint8_t first = b[pos + 4];
+        if (!isHEVC) {
+            if ((first & 0x1F) == 5) return YES;
+        } else {
+            uint8_t nalType = (first >> 1) & 0x3F;
+            if (nalType == 19 || nalType == 20) return YES;
+        }
+        pos += 4 + sz;
+    }
+    return NO;
+}
+
 - (void)enqueueLengthPrefixedFrame:(NSData *)frameData {
-    if (!_formatDesc || frameData.length < 5) return;
-    [self submitAVCCPayload:frameData.bytes length:frameData.length isKeyframe:YES];
+    if (frameData.length < 5) return;
+    [_captureLock lock];
+    BOOL hasDesc = (_formatDesc != NULL);
+    [_captureLock unlock];
+    if (!hasDesc) return;
+    BOOL isKey = RLAVCCContainsKeyframe((const uint8_t *)frameData.bytes, frameData.length, _isHEVC);
+    [self submitAVCCPayload:frameData.bytes length:frameData.length isKeyframe:isKey];
 }
 
 #pragma mark - Annex-B Parser (Android scrcpy)
@@ -452,6 +486,19 @@ static void RLDecompressCallback(void *decompressionOutputRefCon,
     if (relX < 0 || relX > 1 || relY < 0 || relY > 1) {
         relX = fmax(0.0, fmin(1.0, relX));
         relY = fmax(0.0, fmin(1.0, relY));
+    }
+
+    if (_rotationDegrees == 90) {
+        CGFloat tmp = relX;
+        relX = relY;
+        relY = 1.0 - tmp;
+    } else if (_rotationDegrees == 180) {
+        relX = 1.0 - relX;
+        relY = 1.0 - relY;
+    } else if (_rotationDegrees == 270) {
+        CGFloat tmp = relX;
+        relX = 1.0 - relY;
+        relY = tmp;
     }
 
     *outU = (float)relX;

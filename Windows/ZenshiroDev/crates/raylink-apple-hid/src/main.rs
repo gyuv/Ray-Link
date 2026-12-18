@@ -172,9 +172,9 @@ async fn cmd_session(use_wifi: bool, target_udid: Option<String>) -> Result<(), 
     let mut hid = Hid::new(l.adapter.clone(), l.rsd.clone(), is_ipad);
     let stop_flag = Arc::new(AtomicBool::new(false));
     let stop_bg = stop_flag.clone();
-    let key_flag = Arc::new(AtomicBool::new(true));
-
-    // Hold DisplayService stream open (gate_only=true for iOS 17-26 Hybrid Control) so CoreDevice HID stays active.
+    // Hold DisplayService stream open (gate_only=true for iOS 17-26 Hybrid Control) so CoreDevice HID stays active
+    // without requesting keyframes every 200ms (which would starve AirPlay over Wi-Fi).
+    let key_flag = Arc::new(AtomicBool::new(false));
     // Run on a dedicated current-thread runtime to avoid Tokio multi-thread Send/HRTB lifetime bounds on RsdService.
     let stream_thread = std::thread::spawn(move || {
         if let Ok(rt) = tokio::runtime::Builder::new_current_thread()
