@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/gyuv/Ray-Link/releases/latest"><img src="https://img.shields.io/badge/⬇_Download-v1.1.0_Mac_%2B_Windows-FF4FA3?style=for-the-badge" alt="Download v1.1.0"></a>
+  <a href="https://github.com/gyuv/Ray-Link/releases/latest"><img src="https://img.shields.io/badge/⬇_Download-v1.2.1_Mac_%2B_Windows-FF4FA3?style=for-the-badge" alt="Download v1.2.1"></a>
   <a href="https://github.com/gyuv/Ray-Link"><img src="https://img.shields.io/badge/macOS-Intel_x86__64_%2B_Apple_Silicon_arm64-38DBFA?style=for-the-badge&logo=apple&logoColor=white" alt="Universal macOS"></a>
   <a href="https://github.com/gyuv/Ray-Link"><img src="https://img.shields.io/badge/Windows-10_%2F_11_64--bit-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8B5CF6?style=for-the-badge" alt="License GPL-3.0"></a>
@@ -65,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/gyuv/Ray-Link/main/Scripts/install.
 *Downloads the latest signed Universal release (~2.2 MB), verifies SHA-256, clears macOS quarantine flags, installs to `/Applications/Ray-Link.app`, and launches it.*
 
 **Option 2: DMG / ZIP Download**
-1. Download **`Ray-Link-v1.1.0-macOS-Universal.dmg`** (or `.zip`) from [**GitHub Releases**](https://github.com/gyuv/Ray-Link/releases/latest).
+1. Download **`Ray-Link-v1.2.1-macOS-Universal.dmg`** (or `.zip`) from [**GitHub Releases**](https://github.com/gyuv/Ray-Link/releases/latest).
 2. Drag **`Ray-Link.app`** into **Applications** and open it.
 
 **Option 3: Build Universal Binary from Source**
@@ -87,7 +87,7 @@ irm https://raw.githubusercontent.com/gyuv/Ray-Link/main/Scripts/install.ps1 | i
 *Downloads the lightweight Portable/Direct Windows `.exe` (~9 MB), verifies SHA-256, adds a Start Menu shortcut, and launches Ray-Link.*
 
 **Option 2: Portable / Setup Installer**
-1. Download **`Ray-Link-v1.1.0-Windows-x64-Portable.exe`** (no installation needed) or **`Ray-Link-v1.1.0-Windows-x64-Setup.exe`** from [**GitHub Releases**](https://github.com/gyuv/Ray-Link/releases/latest).
+1. Download **`Ray-Link-v1.2.1-Windows-x64-Portable.exe`** (no installation needed) or **`Ray-Link-v1.2.1-Windows-x64-Setup.exe`** from [**GitHub Releases**](https://github.com/gyuv/Ray-Link/releases/latest).
 2. Supports **Apple Driver**, **Studio USB (libusb0)**, **AirPlay Wi-Fi**, and **Android USB / Wi-Fi**, with Media Foundation + Direct3D 11 + WASAPI sound + Windows OCR.
 
 **Option 3: Build Windows from Source**
