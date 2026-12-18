@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="220" height="220">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E0B1E"/>
+      <stop offset="50%" stop-color="#1A1035"/>
+      <stop offset="100%" stop-color="#090D1A"/>
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38DBFA"/>
+      <stop offset="50%" stop-color="#FF4FA3"/>
+      <stop offset="100%" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="boltGrad" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#38DBFA"/>
+      <stop offset="50%" stop-color="#F472B6"/>
+      <stop offset="100%" stop-color="#FF4FA3"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- 3D shadow base -->
+  <rect x="24" y="30" width="172" height="172" rx="44" fill="#FF4FA3" opacity="0.22" filter="url(#glow)"/>
+
+  <!-- Rotating energy ring -->
+  <g transform="translate(110 110)">
+    <circle r="92" fill="none" stroke="url(#rimGrad)" stroke-width="2" stroke-dasharray="18 14" opacity="0.55">
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="14s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+
+  <!-- Obsidian squircle -->
+  <rect x="22" y="22" width="176" height="176" rx="42" fill="url(#bgGrad)" stroke="url(#rimGrad)" stroke-width="3"/>
+  <!-- Top glass reflection -->
+  <path d="M 42 26 L 178 26 Q 194 26 194 42 L 194 86 Q 110 105 26 86 L 26 42 Q 26 26 42 26 Z" fill="#FFFFFF" opacity="0.06"/>
+
+  <!-- 3D Ray Bolt -->
+  <g filter="url(#glow)">
+    <polygon points="122,42 70,114 106,114 94,178 152,102 114,102" fill="url(#boltGrad)">
+      <animateTransform attributeName="transform" type="translate" values="0,0; 0,-3; 0,0" dur="3.2s" repeatCount="indefinite"/>
+    </polygon>
+    <polygon points="122,42 114,102 152,102" fill="#FFFFFF" opacity="0.22">
+      <animateTransform attributeName="transform" type="translate" values="0,0; 0,-3; 0,0" dur="3.2s" repeatCount="indefinite"/>
+    </polygon>
+  </g>
+</svg>

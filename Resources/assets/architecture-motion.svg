@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 320" width="1100" height="320">
+  <defs>
+    <linearGradient id="bgA" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#080A17"/>
+      <stop offset="100%" stop-color="#130E29"/>
+    </linearGradient>
+    <filter id="g" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1100" height="320" rx="18" fill="url(#bgA)" stroke="#262B47"/>
+
+  <!-- Left Source Cards -->
+  <g font-family="SF Pro Display, -apple-system, sans-serif">
+    <rect x="36" y="34" width="250" height="68" rx="12" fill="#121830" stroke="#38DBFA" stroke-width="1.5"/>
+    <text x="56" y="62" fill="#FFFFFF" font-size="13" font-weight="700">🍎 iPhone / iPad · USB</text>
+    <text x="56" y="82" fill="#38DBFA" font-size="11">CoreMediaIO + usbmuxd (Zero Driver)</text>
+
+    <rect x="36" y="126" width="250" height="68" rx="12" fill="#121830" stroke="#8B5CF6" stroke-width="1.5"/>
+    <text x="56" y="154" fill="#FFFFFF" font-size="13" font-weight="700">📡 iPhone / iPad · Wi-Fi</text>
+    <text x="56" y="174" fill="#C4B5FD" font-size="11">AirPlay 1 + FairPlay + Bonjour (7100)</text>
+
+    <rect x="36" y="218" width="250" height="68" rx="12" fill="#121830" stroke="#FF4FA3" stroke-width="1.5"/>
+    <text x="56" y="246" fill="#FFFFFF" font-size="13" font-weight="700">🤖 Android · USB &amp; Wi-Fi</text>
+    <text x="56" y="266" fill="#F9A8D4" font-size="11">ADB Host Protocol + scrcpy v5.0.1</text>
+  </g>
+
+  <!-- Animated Flow Connectors Left -> Core -->
+  <g fill="none" stroke-width="2.5">
+    <path id="p1" d="M 286 68 C 345 68, 355 150, 415 150" stroke="#38DBFA" stroke-dasharray="8 6">
+      <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite"/>
+    </path>
+    <path id="p2" d="M 286 160 L 415 160" stroke="#8B5CF6" stroke-dasharray="8 6">
+      <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite"/>
+    </path>
+    <path id="p3" d="M 286 252 C 345 252, 355 170, 415 170" stroke="#FF4FA3" stroke-dasharray="8 6">
+      <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite"/>
+    </path>
+    <circle r="4.5" fill="#38DBFA" filter="url(#g)"><animateMotion dur="1.5s" repeatCount="indefinite"><mpath href="#p1"/></animateMotion></circle>
+    <circle r="4.5" fill="#A78BFA" filter="url(#g)"><animateMotion dur="1.5s" repeatCount="indefinite"><mpath href="#p2"/></animateMotion></circle>
+    <circle r="4.5" fill="#FF4FA3" filter="url(#g)"><animateMotion dur="1.5s" repeatCount="indefinite"><mpath href="#p3"/></animateMotion></circle>
+  </g>
+
+  <!-- Center Core Hub -->
+  <g transform="translate(415, 76)">
+    <rect width="270" height="168" rx="18" fill="#171432" stroke="#FF4FA3" stroke-width="2"/>
+    <text x="135" y="34" text-anchor="middle" fill="#FFFFFF" font-family="SF Pro Display, -apple-system, sans-serif" font-size="16" font-weight="800">⚡ Ray-Link Universal</text>
+    <text x="135" y="54" text-anchor="middle" fill="#38DBFA" font-family="ui-monospace, monospace" font-size="11">Mach-O x86_64 + arm64</text>
+    <rect x="20" y="70" width="230" height="24" rx="6" fill="#FFFFFF" fill-opacity="0.06"/>
+    <text x="135" y="86" text-anchor="middle" fill="#E2E8F0" font-family="ui-monospace, monospace" font-size="11">VideoToolbox H.264 / HEVC</text>
+    <rect x="20" y="100" width="230" height="24" rx="6" fill="#FFFFFF" fill-opacity="0.06"/>
+    <text x="135" y="116" text-anchor="middle" fill="#E2E8F0" font-family="ui-monospace, monospace" font-size="11">AudioToolbox AAC-ELD + CoreAudio</text>
+    <rect x="20" y="130" width="230" height="24" rx="6" fill="#FFFFFF" fill-opacity="0.06"/>
+    <text x="135" y="146" text-anchor="middle" fill="#E2E8F0" font-family="ui-monospace, monospace" font-size="11">Apple Vision OCR + Keychain</text>
+  </g>
+
+  <!-- Animated Flow Connectors Core -> Outputs -->
+  <g fill="none" stroke-width="2.5">
+    <path id="o1" d="M 685 150 C 745 150, 755 68, 814 68" stroke="#38DBFA" stroke-dasharray="8 6">
+      <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite"/>
+    </path>
+    <path id="o2" d="M 685 160 L 814 160" stroke="#8B5CF6" stroke-dasharray="8 6">
+      <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite"/>
+    </path>
+    <path id="o3" d="M 685 170 C 745 170, 755 252, 814 252" stroke="#FF4FA3" stroke-dasharray="8 6">
+      <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1.4s" repeatCount="indefinite"/>
+    </path>
+    <circle r="4.5" fill="#38DBFA" filter="url(#g)"><animateMotion dur="1.5s" repeatCount="indefinite"><mpath href="#o1"/></animateMotion></circle>
+    <circle r="4.5" fill="#A78BFA" filter="url(#g)"><animateMotion dur="1.5s" repeatCount="indefinite"><mpath href="#o2"/></animateMotion></circle>
+    <circle r="4.5" fill="#FF4FA3" filter="url(#g)"><animateMotion dur="1.5s" repeatCount="indefinite"><mpath href="#o3"/></animateMotion></circle>
+  </g>
+
+  <!-- Right Output Cards -->
+  <g font-family="SF Pro Display, -apple-system, sans-serif">
+    <rect x="814" y="34" width="250" height="68" rx="12" fill="#121830" stroke="#38DBFA" stroke-width="1.5"/>
+    <text x="834" y="62" fill="#FFFFFF" font-size="13" font-weight="700">🖥️ 60–120 FPS Metal Display</text>
+    <text x="834" y="82" fill="#38DBFA" font-size="11">AVSampleBufferDisplayLayer + OBS Clean</text>
+
+    <rect x="814" y="126" width="250" height="68" rx="12" fill="#121830" stroke="#8B5CF6" stroke-width="1.5"/>
+    <text x="834" y="154" fill="#FFFFFF" font-size="13" font-weight="700">🖱️ Touch, Keys &amp; File Drop</text>
+    <text x="834" y="174" fill="#C4B5FD" font-size="11">APK Install · File Push · Clipboard Sync</text>
+
+    <rect x="814" y="218" width="250" height="68" rx="12" fill="#121830" stroke="#FF4FA3" stroke-width="1.5"/>
+    <text x="834" y="246" fill="#FFFFFF" font-size="13" font-weight="700">🔍 Vision OCR &amp; Snapshots</text>
+    <text x="834" y="266" fill="#F9A8D4" font-size="11">Instant Text Copy · PNG Capture · Mute</text>
+  </g>
+</svg>

@@ -1,0 +1,53 @@
+name: Build & Release Ray-Link (macOS Universal)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-universal:
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run protocol & engine unit tests
+        run: |
+          chmod +x Scripts/build_universal.sh
+          clang -fobjc-arc -arch x86_64 -arch arm64 -mmacosx-version-min=13.0 -O2 -I Sources \
+            Sources/ThirdParty/playfair/*.c \
+            Sources/ThirdParty/tweetnacl/tweetnacl.c \
+            Sources/RayLinkModels.m \
+            Sources/RLAudioEngine.m \
+            Sources/RLVisionOCR.m \
+            Sources/RLVideoRenderer.m \
+            Sources/RLAirPlayServer.m \
+            Sources/RLADBClient.m \
+            Sources/RLScrcpySession.m \
+            Tests/test_protocols.m \
+            -framework Cocoa -framework AppKit -framework AVFoundation -framework CoreMedia \
+            -framework CoreVideo -framework VideoToolbox -framework AudioToolbox \
+            -framework CoreImage -framework QuartzCore -framework CoreText -framework Vision -framework Security \
+            -o /tmp/raylink_tests
+          /tmp/raylink_tests
+
+      - name: Build Universal .app, .zip, and .dmg
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [[ "$VER" == "main" || -z "$VER" ]]; then VER="1.0.0"; fi
+          RAYLINK_VERSION="$VER" ./Scripts/build_universal.sh
+
+      - name: Upload Release Artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.zip
+            dist/*.dmg
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
